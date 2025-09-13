@@ -40,7 +40,7 @@ class SyncService {
   // Sync health monitoring
   DateTime? _lastSuccessfulSync;
   Timer? _healthCheckTimer;
-  bool _syncEnabled = true;
+  final bool _syncEnabled = true;
   
   void init() {
     _dio.options.baseUrl = AppConstants.backendBaseUrl;
@@ -318,28 +318,48 @@ class SyncService {
     _syncStatusController.add(SyncStatus.syncing);
     
     try {
-      // Sync users from ERPNext
-      final students = await _erpNextService.fetchStudents();
-      final instructors = await _erpNextService.fetchInstructors();
+      // Trigger full sync via backend ERPNext endpoints
+      final syncResponses = await Future.wait([
+        _dio.post('/api/sync/erpnext/students').catchError((e) => null),
+        _dio.post('/api/sync/erpnext/instructors').catchError((e) => null),
+        _dio.post('/api/sync/erpnext/courses').catchError((e) => null),
+        _dio.post('/api/sync/erpnext/programs').catchError((e) => null),
+      ]);
       
-      // Send to backend
-      await _dio.post('/api/sync/users', data: {
-        'students': students.map((s) => s.toJson()).toList(),
-        'instructors': instructors.map((i) => i.toJson()).toList(),
-      });
-      
-      // Sync documents
-      final response = await _dio.get('/api/sync/documents');
-      final documents = (response.data['documents'] as List)
-          .map((d) => Document.fromJson(d))
-          .toList();
-      
-      // Update local cache
-      for (final doc in documents) {
-        _documentUpdatesController.add(doc);
+      // Alternative: Use the all-in-one sync endpoint
+      if (syncResponses.any((r) => r == null)) {
+        await _dio.post('/api/sync/erpnext/all');
       }
       
+      // Fetch updated data after sync
+      final usersResponse = await _dio.get('/api/users');
+      final documentsResponse = await _dio.get('/api/documents');
+      final classesResponse = await _dio.get('/api/classes');
+      final subjectsResponse = await _dio.get('/api/subjects');
+      
+      // Process users
+      if (usersResponse.statusCode == 200) {
+        final users = (usersResponse.data as List)
+            .map((u) => User.fromJson(u))
+            .toList();
+        for (final user in users) {
+          _userUpdatesController.add(user);
+        }
+      }
+      
+      // Process documents
+      if (documentsResponse.statusCode == 200) {
+        final documents = (documentsResponse.data as List)
+            .map((d) => Document.fromJson(d))
+            .toList();
+        for (final doc in documents) {
+          _documentUpdatesController.add(doc);
+        }
+      }
+      
+      _lastSuccessfulSync = DateTime.now();
       _syncStatusController.add(SyncStatus.completed);
+      print('✅ Full sync completed successfully');
     } catch (e) {
       print('Full sync failed: $e');
       _syncStatusController.add(SyncStatus.error);
@@ -351,8 +371,15 @@ class SyncService {
     _syncStatusController.add(SyncStatus.syncing);
     
     try {
-      final response = await _dio.get('/api/sync/changes', queryParameters: {
-        'since': lastSync ?? DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
+      // Trigger incremental sync
+      await _dio.post('/api/sync/erpnext/trigger');
+      
+      // Get sync status
+      final statusResponse = await _dio.get('/api/sync/erpnext/status');
+      
+      // Fetch changes since last sync
+      final response = await _dio.get('/api/sync-logs', queryParameters: {
+        'since': lastSync ?? DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
         'platform': 'flutter',
       });
       
@@ -440,14 +467,40 @@ class SyncService {
     if (!_syncEnabled) return;
     
     try {
-      // Test backend connectivity
-      final response = await _dio.get('/api/users?limit=1').timeout(
+      // Test backend connectivity with health endpoint
+      final healthResponse = await _dio.get('/health').timeout(
         const Duration(seconds: 10),
       );
       
-      if (response.statusCode == 200) {
+      // Also check sync status
+      final syncStatusResponse = await _dio.get('/api/sync/erpnext/status').timeout(
+        const Duration(seconds: 10),
+      );
+      
+      // Get statistics for monitoring
+      final statsResponse = await _dio.get('/api/statistics').timeout(
+        const Duration(seconds: 10),
+      );
+      
+      if (healthResponse.statusCode == 200) {
         _lastSuccessfulSync = DateTime.now();
-        print('🟢 Sync health check: Backend API responding normally');
+        
+        // Log statistics if available
+        if (statsResponse.statusCode == 200) {
+          final stats = statsResponse.data;
+          print('🟢 Sync health check: Backend API healthy | Users: ${stats['total_users']} | Subjects: ${stats['total_subjects']} | Classes: ${stats['total_classes']}');
+        } else {
+          print('🟢 Sync health check: Backend API responding normally');
+        }
+        
+        // Check if continuous sync is running
+        if (syncStatusResponse.statusCode == 200) {
+          final syncStatus = syncStatusResponse.data;
+          if (syncStatus['sync_running'] != true) {
+            // Start continuous sync if not running
+            await _dio.post('/api/sync/erpnext/start').catchError((e) => null);
+          }
+        }
         
         // If sync was down, try to restore it
         if (_syncStatusController.hasListener) {
@@ -457,7 +510,7 @@ class SyncService {
         // Process any queued operations
         await _processOfflineQueue();
       } else {
-        _handleSyncFailure('Backend API returned status ${response.statusCode}');
+        _handleSyncFailure('Backend API returned status ${healthResponse.statusCode}');
       }
     } catch (e) {
       _handleSyncFailure('Backend connectivity failed: $e');

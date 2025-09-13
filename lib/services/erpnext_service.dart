@@ -73,15 +73,21 @@ class ERPNextService {
   
   Future<List<User>> fetchStudents() async {
     try {
-      // First try to fetch from backend API using the correct endpoint
+      // First try to fetch ALL users from backend API and filter locally
       try {
-        final backendResponse = await _backendDio.get('/api/users', queryParameters: {
-          'role': 'student'
-        });
+        final backendResponse = await _backendDio.get('/api/users');
         if (backendResponse.statusCode == 200 && backendResponse.data != null) {
-          final List<dynamic> studentsData = backendResponse.data is List 
+          final List<dynamic> allUsersData = backendResponse.data is List 
               ? backendResponse.data 
               : backendResponse.data['data'] ?? [];
+          
+          // Filter for students based on role field
+          final studentsData = allUsersData.where((user) {
+            final role = user['role']?.toString().toLowerCase() ?? '';
+            return role == 'student';
+          }).toList();
+          
+          print('📚 Filtered ${studentsData.length} students from ${allUsersData.length} total users');
           return studentsData.map((studentJson) => _parseUserFromBackend(studentJson, 'student')).toList();
         }
       } catch (backendError) {
@@ -108,15 +114,21 @@ class ERPNextService {
   
   Future<List<User>> fetchInstructors() async {
     try {
-      // First try to fetch from backend API using the correct endpoint
+      // First try to fetch ALL users from backend API and filter locally
       try {
-        final backendResponse = await _backendDio.get('/api/users', queryParameters: {
-          'role': 'teacher'
-        });
+        final backendResponse = await _backendDio.get('/api/users');
         if (backendResponse.statusCode == 200 && backendResponse.data != null) {
-          final List<dynamic> instructorsData = backendResponse.data is List 
+          final List<dynamic> allUsersData = backendResponse.data is List 
               ? backendResponse.data 
               : backendResponse.data['data'] ?? [];
+          
+          // Filter for instructors/teachers based on role field
+          final instructorsData = allUsersData.where((user) {
+            final role = user['role']?.toString().toLowerCase() ?? '';
+            return role == 'instructor' || role == 'teacher';
+          }).toList();
+          
+          print('👨‍🏫 Filtered ${instructorsData.length} instructors from ${allUsersData.length} total users');
           return instructorsData.map((instructorJson) => _parseUserFromBackend(instructorJson, 'instructor')).toList();
         }
       } catch (backendError) {
@@ -138,6 +150,52 @@ class ERPNextService {
     } catch (e) {
       print('Error fetching instructors: $e');
       return _getMockInstructors();
+    }
+  }
+  
+  Future<List<User>> fetchAllUsers() async {
+    try {
+      // Fetch ALL users from backend API without filtering
+      try {
+        final backendResponse = await _backendDio.get('/api/users');
+        if (backendResponse.statusCode == 200 && backendResponse.data != null) {
+          final List<dynamic> allUsersData = backendResponse.data is List 
+              ? backendResponse.data 
+              : backendResponse.data['data'] ?? [];
+          
+          print('👥 Fetched ${allUsersData.length} total users from backend');
+          
+          // Parse all users with their correct roles
+          return allUsersData.map((userJson) {
+            final role = userJson['role']?.toString().toLowerCase() ?? 'student';
+            // Normalize 'teacher' to 'instructor' for consistency
+            final normalizedRole = role == 'teacher' ? 'instructor' : role;
+            return _parseUserFromBackend(userJson, normalizedRole);
+          }).toList();
+        }
+      } catch (backendError) {
+        // Silently fail for expected errors
+        if (!_isExpectedError(backendError)) {
+          print('Unexpected backend API error: $backendError');
+        }
+      }
+      
+      // Fallback to combining mock data if APIs are not available
+      final students = await fetchStudents();
+      final instructors = await fetchInstructors();
+      final mockAdmin = User(
+        id: 'admin-1',
+        email: 'admin@innovorex.ai',
+        name: 'System Admin',
+        role: 'admin',
+        password: 'Innovorex@123',
+      );
+      
+      return [...students, ...instructors, mockAdmin];
+    } catch (e) {
+      print('Error fetching all users: $e');
+      // Return empty list on error
+      return [];
     }
   }
   
@@ -217,13 +275,23 @@ class ERPNextService {
   }
   
   User _parseUserFromBackend(Map<String, dynamic> data, String role) {
+    // Parse class subjects from either format
+    List<ClassSubject>? classSubjects;
+    if (role == 'instructor' || role == 'teacher') {
+      // Try multiple field names that backend might use
+      final classSubjectsData = data['class_subjects'] ?? 
+                                data['assigned_class_subjects'] ?? 
+                                data['assignedClassSubjects'];
+      classSubjects = _parseClassSubjects(classSubjectsData);
+    }
+    
     return User(
       id: data['id']?.toString() ?? data['username'] ?? '',
       email: data['email'] ?? '',
       name: data['full_name'] ?? data['name'] ?? data['username'] ?? 'Unknown',
       role: _mapBackendRole(data['role'] ?? role),
       assignedClass: role == 'student' ? (data['assigned_class'] ?? 'Grade 10-A') : null,
-      assignedClassSubjects: role == 'instructor' || role == 'teacher' ? _parseClassSubjects(data['class_subjects']) : null,
+      assignedClassSubjects: classSubjects,
       assignedSubjects: role == 'student' ? _parseStringList(data['subjects'] ?? data['assigned_subjects']) : null,
     );
   }
@@ -333,9 +401,17 @@ class ERPNextService {
       };
       testDio.options.connectTimeout = const Duration(seconds: 10);
       testDio.options.receiveTimeout = const Duration(seconds: 10);
+      testDio.options.validateStatus = (status) => status != null && status < 500;
 
       // Test with a simple ping endpoint
       final response = await testDio.get('/api/method/frappe.utils.response.ping');
+      
+      // If we get 401, it means the server is reachable but credentials are wrong
+      if (response.statusCode == 401) {
+        print('ERPNext connection test: Server reachable but authentication failed (401)');
+        return false;
+      }
+      
       return response.statusCode == 200;
     } catch (e) {
       print('ERPNext connection test failed: $e');
@@ -376,5 +452,75 @@ class ERPNextService {
       print('Error fetching classes: $e');
     }
     return [];
+  }
+  
+  /// Update user data on the backend (for persisting admin changes)
+  Future<bool> updateUserOnBackend(User user) async {
+    try {
+      // Prepare user data matching backend structure
+      final userData = {
+        'id': user.id,
+        'email': user.email,
+        'username': user.email, // Backend might expect username
+        'name': user.name,
+        'full_name': user.name,
+        'role': user.role,
+        'assigned_class': user.assignedClass,
+        'assigned_subjects': user.assignedSubjects,
+        'class_subjects': user.assignedClassSubjects?.map((cs) => {
+          'className': cs.className,
+          'subjects': cs.subjects,
+        }).toList(),
+        // Also include the old format for compatibility
+        'assigned_class_subjects': user.assignedClassSubjects?.map((cs) => {
+          'className': cs.className,
+          'subjects': cs.subjects,
+        }).toList(),
+      };
+      
+      print('📤 Sending user update to backend:');
+      print('  URL: ${_backendDio.options.baseUrl}/api/users/${user.id}');
+      print('  Data: ${userData}');
+      
+      // Try to update via backend API with proper error handling
+      final response = await _backendDio.put(
+        '/api/users/${user.id}',
+        data: userData,
+        options: Options(
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      
+      print('📥 Backend response: ${response.statusCode}');
+      
+      if (response.statusCode == 200 || response.statusCode == 201 || response.statusCode == 204) {
+        print('✅ User successfully updated on backend: ${user.email}');
+        return true;
+      } else if (response.statusCode == 404) {
+        // User doesn't exist, try creating instead
+        print('⚠️ User not found, attempting to create new user');
+        final createResponse = await _backendDio.post(
+          '/api/users',
+          data: userData,
+          options: Options(
+            validateStatus: (status) => status != null && status < 500,
+          ),
+        );
+        if (createResponse.statusCode == 200 || createResponse.statusCode == 201) {
+          print('✅ User created on backend: ${user.email}');
+          return true;
+        }
+      } else {
+        print('❌ Backend returned status ${response.statusCode}: ${response.data}');
+      }
+    } catch (e) {
+      print('❌ Failed to update user on backend: $e');
+      if (e is DioException) {
+        print('  Error type: ${e.type}');
+        print('  Error message: ${e.message}');
+        print('  Response: ${e.response?.data}');
+      }
+    }
+    return false;
   }
 }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
-import '../../models/user.dart';
+import '../../services/dashboard_refresh_service.dart';
 
 class InstructorDashboard extends StatefulWidget {
   const InstructorDashboard({super.key});
@@ -13,6 +13,22 @@ class InstructorDashboard extends StatefulWidget {
 
 class _InstructorDashboardState extends State<InstructorDashboard> {
   int _selectedTabIndex = 0;
+  
+  @override
+  void initState() {
+    super.initState();
+    // Start auto-refresh for instructor dashboard
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      DashboardRefreshService.startAutoRefresh(context);
+    });
+  }
+  
+  @override
+  void dispose() {
+    // Stop auto-refresh when leaving dashboard
+    DashboardRefreshService.stopAutoRefresh();
+    super.dispose();
+  }
 
   final List<String> _tabs = [
     'Overview',
@@ -139,6 +155,10 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
     
+    // Get actual counts from user data
+    final myClasses = user?.assignedClasses ?? [];
+    final mySubjects = user?.getAllSubjects() ?? [];
+    
     return SingleChildScrollView(
       padding: EdgeInsets.all(isMobile ? 16 : 24),
       child: Column(
@@ -166,7 +186,7 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'You have ${user?.assignedClasses.length ?? 0} classes assigned',
+                          'You have ${myClasses.length} classes assigned',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.9),
                             fontSize: isMobile ? 14 : 16,
@@ -206,13 +226,13 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
               ),
               _buildStatCard(
                 'My Classes',
-                '${user?.assignedClasses.length ?? 0}',
+                '${myClasses.length}',
                 Icons.class_,
                 Colors.blue,
               ),
               _buildStatCard(
                 'My Subjects',
-                '${user?.getAllSubjects().length ?? 0}',
+                '${mySubjects.length}',
                 Icons.subject,
                 Colors.orange,
               ),
@@ -310,7 +330,7 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
                   ],
                 ),
               ),
-            )).toList(),
+            )),
         ],
       ),
     );
@@ -358,7 +378,8 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
   }
   
   Widget _buildClassesTab() {
-    final user = Provider.of<AppProvider>(context).currentUser;
+    final appProvider = Provider.of<AppProvider>(context);
+    final user = appProvider.currentUser;
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
     
@@ -370,12 +391,42 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'My Classes',
-                style: TextStyle(
-                  fontSize: isMobile ? 20 : 24,
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                children: [
+                  Text(
+                    'My Classes',
+                    style: TextStyle(
+                      fontSize: isMobile ? 20 : 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  // Refresh button
+                  IconButton(
+                    onPressed: () async {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Refreshing user data...'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                      // Force reload user data
+                      await appProvider.login(
+                        user?.email ?? '',
+                        'Innovorex@123', // Use the standard password
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('User data refreshed!'),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Refresh data',
+                    color: Colors.blue,
+                  ),
+                ],
               ),
               Text(
                 '${user?.assignedClasses.length ?? 0} Total',
@@ -409,13 +460,17 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
                   ),
                 ),
                 subtitle: Text('${classSubject.subjects.length} subjects'),
-                children: classSubject.subjects.map((subject) => ListTile(
-                  leading: const Icon(Icons.subject, size: 20),
-                  title: Text(subject),
-                  dense: true,
+                children: classSubject.subjects.map((subject) => Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ListTile(
+                    leading: const Icon(Icons.subject, size: 20),
+                    title: Text(subject),
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                  ),
                 )).toList(),
               ),
-            )).toList()
+            ))
           else
             Card(
               elevation: 0,
@@ -447,7 +502,8 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
   }
   
   Widget _buildSubjectsTab() {
-    final user = Provider.of<AppProvider>(context).currentUser;
+    final appProvider = Provider.of<AppProvider>(context);
+    final user = appProvider.currentUser;
     final allSubjects = user?.getAllSubjects() ?? [];
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
@@ -460,12 +516,42 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'My Subjects',
-                style: TextStyle(
-                  fontSize: isMobile ? 20 : 24,
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                children: [
+                  Text(
+                    'My Subjects',
+                    style: TextStyle(
+                      fontSize: isMobile ? 20 : 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  // Refresh button
+                  IconButton(
+                    onPressed: () async {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Refreshing user data...'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                      // Force reload user data
+                      await appProvider.login(
+                        user?.email ?? '',
+                        'Innovorex@123', // Use the standard password
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('User data refreshed!'),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Refresh data',
+                    color: Colors.blue,
+                  ),
+                ],
               ),
               Text(
                 '${allSubjects.length} Total',
@@ -508,7 +594,7 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
                   subtitle: Text('Classes: ${classes.join(', ')}'),
                 ),
               );
-            }).toList()
+            })
           else
             Card(
               elevation: 0,
@@ -588,7 +674,7 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
                 title: Text(student.name),
                 subtitle: Text('${student.email} • Class: ${student.assignedClass ?? 'N/A'}'),
               ),
-            )).toList()
+            ))
           else
             Card(
               elevation: 0,

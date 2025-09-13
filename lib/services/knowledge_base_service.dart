@@ -60,23 +60,35 @@ class KnowledgeBaseService {
       final response = await _dio.get(endpoint, queryParameters: queryParams);
       
       if (response.statusCode == 200) {
-        final List<dynamic> docsData = response.data['documents'] ?? response.data ?? [];
+        final responseData = response.data;
+        List<dynamic> docsData = [];
+        
+        // Handle different response formats
+        if (responseData is Map) {
+          docsData = responseData['documents'] ?? [];
+        } else if (responseData is List) {
+          docsData = responseData;
+        }
+        
         _documents.clear();
-        _documents.addAll(docsData.map((doc) => Document(
-          id: doc['id'].toString(),
-          title: doc['name'] ?? doc['title'] ?? 'Untitled',
-          description: doc['description'] ?? '',
-          uploadedBy: doc['uploaded_by'] ?? doc['uploadedBy'] ?? '',
-          uploadedByName: doc['uploaded_by_name'] ?? doc['uploadedByName'] ?? 'Unknown',
-          uploadedAt: DateTime.tryParse(doc['upload_date'] ?? doc['uploadedAt'] ?? '') ?? DateTime.now(),
-          fileUrl: doc['file_url'] ?? doc['fileUrl'] ?? '',
-          fileType: doc['type'] ?? doc['fileType'] ?? 'pdf',
-          fileSize: doc['size'] ?? doc['fileSize'] ?? 0,
-          className: doc['class'] ?? doc['className'] ?? '',
-          subject: doc['subject'] ?? '',
-          tags: List<String>.from(doc['tags'] ?? []),
-          fileContent: null,
-        )).toList());
+        _documents.addAll(docsData.where((doc) => doc is Map).map((doc) {
+          final docMap = doc as Map<String, dynamic>;
+          return Document(
+            id: (docMap['id'] ?? '').toString(),
+            title: docMap['name'] ?? docMap['title'] ?? 'Untitled',
+            description: docMap['description'] ?? '',
+            uploadedBy: docMap['uploaded_by'] ?? docMap['uploadedBy'] ?? '',
+            uploadedByName: docMap['uploaded_by_name'] ?? docMap['uploadedByName'] ?? 'Unknown',
+            uploadedAt: DateTime.tryParse(docMap['upload_date'] ?? docMap['uploadedAt'] ?? '') ?? DateTime.now(),
+            fileUrl: docMap['file_url'] ?? docMap['fileUrl'] ?? '',
+            fileType: docMap['type'] ?? docMap['fileType'] ?? 'pdf',
+            fileSize: docMap['size'] ?? docMap['fileSize'] ?? 0,
+            className: docMap['class'] ?? docMap['className'] ?? '',
+            subject: docMap['subject'] ?? '',
+            tags: List<String>.from(docMap['tags'] ?? []),
+            fileContent: null,
+          );
+        }).toList());
         return _documents;
       }
     } catch (e) {

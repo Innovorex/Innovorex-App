@@ -282,3 +282,4 @@ The synchronization system is designed to **never fail permanently** with multip
 ✅ **Real-time monitoring** - Admin can see sync status at all times  
 ✅ **No manual intervention** - System self-heals automatically  
 ✅ **Cross-platform consistency** - All platforms stay synchronized permanently
+- Always first connect to ssh llm_ai@207.180.240.202 / Innovorex@1 & /LLM/Aiilion_LLM

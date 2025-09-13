@@ -94,8 +94,8 @@ class _ERPNextScreenState extends State<ERPNextScreen>
             fontWeight: FontWeight.w600,
           ),
         ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        subtitle: Wrap(
+          runSpacing: 4,
           children: [
             Text(
               user.email,
@@ -103,7 +103,6 @@ class _ERPNextScreenState extends State<ERPNextScreen>
                 color: colorScheme.primary,
               ),
             ),
-            const SizedBox(height: 4),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
@@ -134,11 +133,11 @@ class _ERPNextScreenState extends State<ERPNextScreen>
                 const SizedBox(height: 8),
                 _buildDetailRow('Role', user.role),
                 
-                if (user.assignedClasses?.isNotEmpty == true) ...[
+                if (user.assignedClasses.isNotEmpty == true) ...[
                   const SizedBox(height: 8),
                   _buildDetailRow(
                     'Assigned Classes', 
-                    user.assignedClasses!.join(', '),
+                    user.assignedClasses.join(', '),
                   ),
                 ],
                 

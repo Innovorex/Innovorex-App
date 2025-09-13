@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 import '../models/document.dart';
 import '../models/chat_message.dart';
@@ -29,6 +31,10 @@ class AppProvider extends ChangeNotifier {
   Document? _selectedDocument;
   List<ERPNextConnection> _erpNextConnections = [];
   ERPNextConnection? _activeERPNextConnection;
+  
+  // Dashboard refresh tracking
+  DateTime _lastRefreshTime = DateTime.now();
+  bool _isRefreshing = false;
   
   AppProvider() {
     // Initialize ERPNext connections immediately in constructor
@@ -192,6 +198,9 @@ class AppProvider extends ChangeNotifier {
       // Update service auth tokens after successful login
       // Token is managed internally by AuthService
       
+      // Load subjects and classes for all users (needed for AI assistant)
+      await fetchSubjectsAndClasses();
+      
       // Initialize data based on role
       if (isInstructor || isAdmin) {
         await KnowledgeBaseService.fetchDocuments();
@@ -202,9 +211,12 @@ class AppProvider extends ChangeNotifier {
         await ChatService.fetchSessions(currentUser!.id);
       }
       
-      // Load ERPNext data if admin
+      // Load full ERPNext data if admin (includes users)
       if (isAdmin) {
         await fetchERPNextData();
+      } else {
+        // For non-admin users, fetch the latest user list to get updated user data
+        await _fetchLatestUserData();
       }
       
       _chatMessages.clear();
@@ -228,19 +240,25 @@ class AppProvider extends ChangeNotifier {
     if (!isAdmin) return;
     
     _setLoading(true);
-    _students = await _erpNextService.fetchStudents();
-    _instructors = await _erpNextService.fetchInstructors();
+    
+    // Fetch all users first
+    final allUsersResponse = await _erpNextService.fetchAllUsers();
+    
+    // Separate users by role
+    _students = allUsersResponse.where((user) => user.role == 'student').toList();
+    _instructors = allUsersResponse.where((user) => user.role == 'instructor' || user.role == 'teacher').toList();
+    final admins = allUsersResponse.where((user) => user.role == 'admin').toList();
+    
+    // Combine all users for admin view (including admins)
+    _allUsers = allUsersResponse;
     
     // Fetch subjects and classes from backend API
     await fetchSubjectsAndClasses();
     
-    // Combine all users for admin view
-    _allUsers = [..._students, ..._instructors];
-    
     // Sort all users by name for better display
     _allUsers.sort((a, b) => a.name.compareTo(b.name));
     
-    print('✅ Fetched ${_students.length} students and ${_instructors.length} instructors from backend');
+    print('✅ Fetched ${_students.length} students, ${_instructors.length} instructors, and ${admins.length} admins');
     print('📊 Total users loaded: ${_allUsers.length}');
     print('📚 Subjects loaded: ${_subjects.length}');
     print('🏫 Classes loaded: ${_classes.length}');
@@ -328,110 +346,81 @@ class AppProvider extends ChangeNotifier {
   }
   
   void selectDocument(Document? document) {
-    _selectedDocument = document;
-    if (document != null) {
-      _llmService.setDocumentContext([document]);
-    } else {
-      _llmService.clearContext();
-    }
-    notifyListeners();
+    setCurrentDocument(document);
   }
   
   void setDocumentContext(List<Document> documents) {
     _llmService.setDocumentContext(documents);
   }
   
-  Future<void> sendChatMessage(String message) async {
+  void setCurrentDocument(Document? document) {
+    _selectedDocument = document;
+    if (document != null) {
+      _llmService.setCurrentDocument(document);
+    } else {
+      _llmService.clearDocumentContext();
+    }
+    notifyListeners();
+  }
+  
+  Document? get currentDocument => _selectedDocument;
+  bool get hasDocumentContext => _llmService.hasDocumentContext;
+  
+  Future<void> sendDocumentChatMessage(String message) async {
     if (message.trim().isEmpty) return;
     
-    // Ensure we have an active chat session
-    if (ChatService.activeSession == null && currentUser != null) {
-      await ChatService.createSession(
-        userId: currentUser!.id,
-        title: 'New Chat',
-        context: _selectedDocument?.title,
-      );
-    }
+    // Add user message to chat
+    final userMessage = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      content: message,
+      isUser: true,
+      timestamp: DateTime.now(),
+      documentContext: _selectedDocument?.title,
+    );
     
-    final sessionId = ChatService.activeSession?.id;
-    if (sessionId == null) {
-      // Fallback to LLM service
-      final userMessage = ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: message,
-        isUser: true,
-        timestamp: DateTime.now(),
-      );
-      
-      _chatMessages.add(userMessage);
-      // Sync chat message
-      _syncService.sendChatMessage(userMessage);
-      notifyListeners();
-      
-      _setLoading(true);
-      final aiResponse = await _llmService.sendMessage(message);
-      _chatMessages.add(aiResponse);
-      // Sync AI response
-      _syncService.sendChatMessage(aiResponse);
-      _setLoading(false);
-      notifyListeners();
-      return;
-    }
+    _chatMessages.add(userMessage);
+    _syncService.sendChatMessage(userMessage);
+    notifyListeners();
     
     _setLoading(true);
-    
-    try {
-      // Send message via backend API
-      await ChatService.sendMessage(
-        sessionId: sessionId,
-        message: message,
-        context: _selectedDocument?.title,
-      );
-      
-      // Update local chat messages from active session
-      _chatMessages = ChatService.activeSession?.messages
-          .map((msg) => ChatMessage(
-                id: msg.id,
-                content: msg.content,
-                isUser: msg.isUser,
-                timestamp: msg.timestamp,
-              ))
-          .toList() ?? [];
-    } catch (e) {
-      print('Error sending via backend, falling back to LLM service: $e');
-      
-      // Fallback to direct LLM service
-      final userMessage = ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: message,
-        isUser: true,
-        timestamp: DateTime.now(),
-      );
-      
-      _chatMessages.add(userMessage);
-      // Sync user message
-      _syncService.sendChatMessage(userMessage);
-      
-      try {
-        final aiResponse = await _llmService.sendMessage(message);
-        _chatMessages.add(aiResponse);
-        // Sync AI response
-        _syncService.sendChatMessage(aiResponse);
-      } catch (llmError) {
-        final errorMessage = ChatMessage(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          content: 'Sorry, I encountered an error processing your request.',
-          isUser: false,
-          timestamp: DateTime.now(),
-        );
-        _chatMessages.add(errorMessage);
-        // Sync error message
-        _syncService.sendChatMessage(errorMessage);
-      }
-    }
-    
+    final aiResponse = await _llmService.sendDocumentMessage(message);
+    _chatMessages.add(aiResponse);
+    _syncService.sendChatMessage(aiResponse);
     _setLoading(false);
     notifyListeners();
+  }
+  
+  Future<void> sendGeneralChatMessage(String message) async {
+    if (message.trim().isEmpty) return;
+    
+    // Add user message to chat
+    final userMessage = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      content: message,
+      isUser: true,
+      timestamp: DateTime.now(),
+    );
+    
+    _chatMessages.add(userMessage);
+    _syncService.sendChatMessage(userMessage);
+    notifyListeners();
+    
+    _setLoading(true);
+    final aiResponse = await _llmService.sendGeneralMessage(message);
+    _chatMessages.add(aiResponse);
+    _syncService.sendChatMessage(aiResponse);
+    _setLoading(false);
+    notifyListeners();
+  }
+
+  // Legacy method - now routes to appropriate chat type
+  Future<void> sendChatMessage(String message) async {
+    // Route to appropriate chat method based on context
+    if (hasDocumentContext) {
+      await sendDocumentChatMessage(message);
+    } else {
+      await sendGeneralChatMessage(message);
+    }
   }
   
   void clearChat() {
@@ -544,12 +533,12 @@ class AppProvider extends ChangeNotifier {
     // Notify listeners immediately
     notifyListeners();
     
-    // Test the default connection in background
-    Future.delayed(const Duration(milliseconds: 500), () async {
-      print('🧪 Testing ERPNext connection...');
-      await testERPNextConnection(defaultConnection);
-      print('🏁 ERPNext connection test completed');
-    });
+    // Test the default connection in background (disabled - ERPNext credentials not configured)
+    // Future.delayed(const Duration(milliseconds: 500), () async {
+    //   print('🧪 Testing ERPNext connection...');
+    //   await testERPNextConnection(defaultConnection);
+    //   print('🏁 ERPNext connection test completed');
+    // });
   }
   
   void _setLoading(bool value) {
@@ -569,7 +558,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateUser(User updatedUser) {
+  Future<void> updateUser(User updatedUser) async {
     // Update in all users list
     final index = _allUsers.indexWhere((u) => u.id == updatedUser.id);
     if (index != -1) {
@@ -589,8 +578,29 @@ class AppProvider extends ChangeNotifier {
       }
     }
     
+    // IMPORTANT: Update current user if it's the one being modified
+    // This ensures changes made by admin reflect immediately for the logged-in user
+    if (currentUser != null && currentUser!.id == updatedUser.id) {
+      _authService.updateCurrentUser(updatedUser);
+      print('📝 Updated current user data for ${updatedUser.email}');
+    }
+    
+    // Try to update on backend first (for permanent persistence)
+    final backendSuccess = await _erpNextService.updateUserOnBackend(updatedUser);
+    if (backendSuccess) {
+      print('✅ User changes saved to backend');
+    } else {
+      print('⚠️ Backend update failed, using local persistence');
+    }
+    
+    // Always store updated user data in shared preferences for local persistence
+    await _persistUserUpdate(updatedUser);
+    
     // Sync update to other platforms
     _syncService.updateUserProfile(updatedUser);
+    
+    // Trigger dashboard refresh after user update
+    _lastRefreshTime = DateTime.now();
     
     notifyListeners();
   }
@@ -600,6 +610,264 @@ class AppProvider extends ChangeNotifier {
     _students.removeWhere((u) => u.id == userId);
     _instructors.removeWhere((u) => u.id == userId);
     notifyListeners();
+  }
+  
+  // Dashboard refresh methods
+  void clearAllUsers() {
+    _allUsers.clear();
+    _students.clear();
+    _instructors.clear();
+  }
+  
+  void updateClasses(List<Map<String, dynamic>> dbClasses) {
+    _classes.clear();
+    for (var cls in dbClasses) {
+      _classes.add(SchoolClass(
+        id: cls['id'].toString(),
+        name: cls['name'] ?? cls['class_name'] ?? '',
+        description: cls['description'] ?? '',
+        gradeLevel: cls['grade_level']?.toString() ?? '',
+        studentCount: cls['student_count'] ?? 0,
+      ));
+    }
+  }
+  
+  void updateSubjects(List<Map<String, dynamic>> dbSubjects) {
+    _subjects.clear();
+    for (var subj in dbSubjects) {
+      _subjects.add(Subject(
+        id: subj['id'].toString(),
+        name: subj['name'] ?? subj['subject_name'] ?? '',
+        code: subj['code'] ?? subj['subject_code'] ?? '',
+        description: subj['description'] ?? '',
+        classId: subj['class_id']?.toString() ?? '',
+        teacherCount: subj['teacher_count'] ?? 0,
+      ));
+    }
+  }
+  
+  DateTime get lastRefreshTime => _lastRefreshTime;
+  bool get isRefreshing => _isRefreshing;
+  
+  void setRefreshing(bool value) {
+    _isRefreshing = value;
+    if (!value) {
+      _lastRefreshTime = DateTime.now();
+    }
+    notifyListeners();
+  }
+  
+  /// Fetch latest user data for non-admin users to get updates made by admin
+  Future<void> _fetchLatestUserData() async {
+    if (currentUser == null) return;
+    
+    print('🔄 FETCHING LATEST USER DATA for ${currentUser!.email}');
+    
+    try {
+      // ALWAYS fetch from backend first for fresh data
+      print('📡 Fetching fresh data from backend API...');
+      final allUsersResponse = await _erpNextService.fetchAllUsers();
+      
+      // Find the current user in the fetched data
+      final updatedUser = allUsersResponse.firstWhere(
+        (user) => user.email.toLowerCase() == currentUser!.email.toLowerCase(),
+        orElse: () {
+          print('⚠️ User not found in backend, checking local persistence...');
+          return currentUser!;
+        },
+      );
+      
+      // Always update with backend data if found
+      if (updatedUser.email.toLowerCase() == currentUser!.email.toLowerCase()) {
+        _authService.updateCurrentUser(updatedUser);
+        print('✅ Updated user with fresh backend data for ${updatedUser.email}');
+        print('  Role: ${updatedUser.role}');
+        print('  Classes: ${updatedUser.assignedClasses.join(", ")}');
+        print('  Subjects: ${updatedUser.getAllSubjects().join(", ")}');
+        if (updatedUser.assignedClassSubjects != null) {
+          print('  Class-Subject assignments:');
+          for (var cs in updatedUser.assignedClassSubjects!) {
+            print('    ${cs.className}: ${cs.subjects.join(", ")}');
+          }
+        }
+        notifyListeners(); // Notify UI to refresh
+        return;
+      }
+      
+      // Only fall back to persisted data if backend fetch failed
+      print('📂 Checking for locally persisted updates...');
+      final persistedUser = await _getPersistedUserData(currentUser!.email);
+      if (persistedUser != null) {
+        _authService.updateCurrentUser(persistedUser);
+        print('✅ Using persisted data for ${persistedUser.email}');
+        print('  Classes: ${persistedUser.assignedClasses.join(", ")}');
+        print('  Subjects: ${persistedUser.getAllSubjects().join(", ")}');
+        notifyListeners(); // Notify UI to refresh
+      }
+    } catch (e) {
+      print('❌ Failed to fetch latest user data: $e');
+      
+      // On error, try persisted data as fallback
+      try {
+        final persistedUser = await _getPersistedUserData(currentUser!.email);
+        if (persistedUser != null) {
+          _authService.updateCurrentUser(persistedUser);
+          print('✅ Using persisted data as fallback for ${persistedUser.email}');
+          notifyListeners();
+        }
+      } catch (persistError) {
+        print('❌ Failed to load persisted data: $persistError');
+      }
+    }
+  }
+  
+  /// Persist user updates to shared preferences for cross-session access
+  Future<void> _persistUserUpdate(User user) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final userJson = {
+        'id': user.id,
+        'email': user.email,
+        'name': user.name,
+        'role': user.role,
+        'assigned_class': user.assignedClass,
+        'assigned_subjects': user.assignedSubjects,
+        'assigned_class_subjects': user.assignedClassSubjects?.map((cs) => {
+          'className': cs.className,
+          'subjects': cs.subjects,
+        }).toList(),
+      };
+      
+      // DEBUG: Log what we're persisting
+      print('📝 PERSISTING USER UPDATE for ${user.email}');
+      print('  Role: ${user.role}');
+      print('  Assigned Class: ${user.assignedClass}');
+      if (user.assignedClassSubjects != null) {
+        print('  Assigned Class-Subjects:');
+        for (var cs in user.assignedClassSubjects!) {
+          print('    ${cs.className}: ${cs.subjects.join(", ")}');
+        }
+      }
+      if (user.assignedSubjects != null) {
+        print('  Assigned Subjects: ${user.assignedSubjects!.join(", ")}');
+      }
+      
+      // Store with email as key for easy retrieval
+      final key = 'user_update_${user.email}';
+      await prefs.setString(key, jsonEncode(userJson));
+      
+      // DEBUG: Verify it was saved
+      final savedData = prefs.getString(key);
+      if (savedData != null) {
+        print('✅ VERIFICATION: Data successfully saved to SharedPreferences');
+        print('  Key: $key');
+        print('  Saved data length: ${savedData.length} characters');
+      } else {
+        print('❌ ERROR: Data was NOT saved to SharedPreferences!');
+      }
+    } catch (e) {
+      print('❌ Failed to persist user update: $e');
+      print('  Stack trace: ${StackTrace.current}');
+    }
+  }
+  
+  /// Get persisted user data from shared preferences
+  Future<User?> _getPersistedUserData(String email) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'user_update_$email';
+      final userDataString = prefs.getString(key);
+      
+      print('🔍 LOADING PERSISTED DATA for $email');
+      print('  Key: $key');
+      print('  Data found: ${userDataString != null ? "YES (${userDataString.length} chars)" : "NO"}');
+      
+      if (userDataString != null) {
+        final userData = jsonDecode(userDataString);
+        
+        print('📋 PERSISTED DATA CONTENTS:');
+        print('  Name: ${userData['name']}');
+        print('  Role: ${userData['role']}');
+        print('  Assigned Class: ${userData['assigned_class']}');
+        if (userData['assigned_class_subjects'] != null) {
+          print('  Assigned Class-Subjects:');
+          for (var cs in userData['assigned_class_subjects']) {
+            print('    ${cs['className']}: ${cs['subjects'].join(", ")}');
+          }
+        }
+        if (userData['assigned_subjects'] != null) {
+          print('  Assigned Subjects: ${userData['assigned_subjects'].join(", ")}');
+        }
+        
+        final user = User(
+          id: userData['id'],
+          email: userData['email'],
+          name: userData['name'],
+          role: userData['role'],
+          assignedClass: userData['assigned_class'],
+          assignedSubjects: userData['assigned_subjects'] != null
+              ? List<String>.from(userData['assigned_subjects'])
+              : null,
+          assignedClassSubjects: userData['assigned_class_subjects'] != null
+              ? (userData['assigned_class_subjects'] as List)
+                  .map((cs) => ClassSubject(
+                    className: cs['className'],
+                    subjects: List<String>.from(cs['subjects']),
+                  ))
+                  .toList()
+              : null,
+        );
+        
+        print('✅ Successfully loaded persisted user data');
+        return user;
+      } else {
+        print('ℹ️ No persisted data found for $email');
+      }
+    } catch (e) {
+      print('❌ Failed to get persisted user data: $e');
+      print('  Stack trace: ${StackTrace.current}');
+    }
+    return null;
+  }
+  
+  // Class management methods
+  void addClass(SchoolClass newClass) {
+    _classes.add(newClass);
+    notifyListeners();
+  }
+  
+  void updateClass(int index, SchoolClass updatedClass) {
+    if (index >= 0 && index < _classes.length) {
+      _classes[index] = updatedClass;
+      notifyListeners();
+    }
+  }
+  
+  void removeClass(int index) {
+    if (index >= 0 && index < _classes.length) {
+      _classes.removeAt(index);
+      notifyListeners();
+    }
+  }
+  
+  // Subject management methods
+  void addSubject(Subject newSubject) {
+    _subjects.add(newSubject);
+    notifyListeners();
+  }
+  
+  void updateSubject(int index, Subject updatedSubject) {
+    if (index >= 0 && index < _subjects.length) {
+      _subjects[index] = updatedSubject;
+      notifyListeners();
+    }
+  }
+  
+  void removeSubject(int index) {
+    if (index >= 0 && index < _subjects.length) {
+      _subjects.removeAt(index);
+      notifyListeners();
+    }
   }
 
   // Trigger full synchronization with all platforms

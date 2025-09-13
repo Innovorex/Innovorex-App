@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
+import '../../services/dashboard_refresh_service.dart';
 
 class StudentDashboard extends StatefulWidget {
   const StudentDashboard({super.key});
@@ -12,6 +13,22 @@ class StudentDashboard extends StatefulWidget {
 
 class _StudentDashboardState extends State<StudentDashboard> {
   int _selectedTabIndex = 0;
+  
+  @override
+  void initState() {
+    super.initState();
+    // Start auto-refresh for student dashboard
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      DashboardRefreshService.startAutoRefresh(context);
+    });
+  }
+  
+  @override
+  void dispose() {
+    // Stop auto-refresh when leaving dashboard
+    DashboardRefreshService.stopAutoRefresh();
+    super.dispose();
+  }
 
   final List<String> _tabs = [
     'Overview',
@@ -143,6 +160,10 @@ class _StudentDashboardState extends State<StudentDashboard> {
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
     
+    // Get actual user data
+    final myClass = user?.assignedClass;
+    final mySubjects = user?.assignedSubjects ?? [];
+    
     // Group documents by subject
     final documentsBySubject = <String, int>{};
     for (final doc in availableDocuments) {
@@ -176,7 +197,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Class: ${user?.assignedClass ?? 'Not Assigned'}',
+                          'Class: ${myClass ?? 'Not Assigned'}',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.9),
                             fontSize: isMobile ? 14 : 16,
@@ -216,13 +237,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
               ),
               _buildStatCard(
                 'My Classes',
-                user?.assignedClass != null ? '1' : '0',
+                myClass != null ? '1' : '0',
                 Icons.class_,
                 Colors.blue,
               ),
               _buildStatCard(
                 'My Subjects',
-                '${user?.assignedSubjects?.length ?? 0}',
+                '${mySubjects.length}',
                 Icons.subject,
                 Colors.orange,
               ),
@@ -292,7 +313,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   child: const Text('View'),
                 ),
               ),
-            )).toList(),
+            )),
         ],
       ),
     );
@@ -459,7 +480,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 ),
                 subtitle: Text('Class: ${user.assignedClass ?? 'N/A'}'),
               ),
-            )).toList()
+            ))
           else
             Card(
               elevation: 0,

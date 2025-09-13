@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
+import '../../services/dashboard_refresh_service.dart';
 import '../../utils/responsive_helper.dart';
 
 class AdminLayout extends StatefulWidget {
@@ -23,6 +24,7 @@ class _AdminLayoutState extends State<AdminLayout> {
     _SidebarItem(icon: Icons.dashboard_outlined, label: 'Dashboard', route: '/admin/dashboard'),
     _SidebarItem(icon: Icons.people_outline, label: 'User Management', route: '/admin/users'),
     _SidebarItem(icon: Icons.book_outlined, label: 'Knowledge Base', route: '/admin/knowledge-base'),
+    _SidebarItem(icon: Icons.chat_bubble_outline, label: 'AI Assistant', route: '/admin/chat'),
     _SidebarItem(icon: Icons.hub_outlined, label: 'Integration Hub', route: '/admin/erpnext'),
     _SidebarItem(icon: Icons.settings_applications, label: 'ERPNext Settings', route: '/admin/erpnext-management'),
     _SidebarItem(icon: Icons.analytics_outlined, label: 'Analytics', route: '/admin/analytics'),
@@ -105,19 +107,23 @@ class _AdminLayoutState extends State<AdminLayout> {
             ),
           ),
           const SizedBox(width: 12),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Innovorex AI',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Innovorex AI',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+          // Add refresh status indicator
+          const RefreshStatusWidget(),
         ],
       ),
       iconTheme: const IconThemeData(color: Colors.white),
