@@ -286,6 +286,18 @@ class SyncService {
   
   /// Send updates from Flutter app to backend and web
   Future<void> sendUpdate(String type, Map<String, dynamic> data) async {
+    // TEMPORARY: Disable sync endpoints completely until backend implements them
+    // This prevents 404 errors from appearing in console
+    AppLogger.silent('Sync disabled - queuing operation: $type');
+    _addToOfflineQueue(SyncOperation(
+      type: type,
+      data: data,
+      timestamp: DateTime.now(),
+    ));
+    return;
+    
+    // The code below will be enabled once backend sync endpoints are ready
+    /*
     final payload = {
       'type': type,
       'platform': 'flutter',
@@ -359,6 +371,7 @@ class SyncService {
         ));
       }
     }
+    */
   }
   
   /// Perform full synchronization
