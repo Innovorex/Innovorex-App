@@ -11,12 +11,23 @@ android {
     ndkVersion = "27.0.12077973"
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
+        jvmTarget = JavaVersion.VERSION_17.toString()
+        // Suppress warnings
+        freeCompilerArgs += listOf("-Xlint:-options")
+    }
+
+    // Force all tasks to use Java 17 and suppress warnings
+    tasks.withType<JavaCompile>().configureEach {
+        sourceCompatibility = "17" 
+        targetCompatibility = "17"
+        options.compilerArgs.addAll(listOf(
+            "-Xlint:-options"
+        ))
     }
 
     defaultConfig {
@@ -28,6 +39,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        
+        // Include all necessary architectures for development and production
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        }
     }
 
     buildTypes {

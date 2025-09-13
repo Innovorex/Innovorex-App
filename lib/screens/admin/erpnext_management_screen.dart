@@ -5,6 +5,7 @@ import '../../providers/app_provider.dart';
 import '../../models/erpnext_connection.dart';
 import '../../utils/responsive_helper.dart';
 import '../../services/sync_service.dart';
+import '../../utils/logger.dart';
 
 class ERPNextManagementScreen extends StatefulWidget {
   const ERPNextManagementScreen({super.key});
@@ -473,7 +474,7 @@ class _ERPNextManagementScreenState extends State<ERPNextManagementScreen> {
           body: Consumer<AppProvider>(
             builder: (context, appProvider, child) {
               final connections = appProvider.erpNextConnections;
-              print('🔧 ERPNext Management Screen - Connections: ${connections.length}');
+              AppLogger.debug('🔧 ERPNext Management Screen - Connections: ${connections.length}');
               
               return Column(
                 children: [

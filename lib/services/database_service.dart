@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../utils/logger.dart';
 import '../models/user.dart';
 import '../models/document.dart';
 
@@ -26,13 +27,13 @@ class DatabaseService {
         return {'users': users, 'count': users.length};
       } else if (response.statusCode == 405) {
         // Method not allowed - API might only support GET
-        print('API endpoint does not support this method');
+        AppLogger.warning('API endpoint does not support this method');
         return {'users': [], 'count': 0};
       } else {
         throw Exception('Failed to load users: ${response.statusCode}');
       }
     } catch (e) {
-      print('Error fetching users: $e');
+      AppLogger.error('Error fetching users', e);
       return {'users': [], 'count': 0};
     }
   }
@@ -60,11 +61,11 @@ class DatabaseService {
       
       if (response.statusCode == 200 || response.statusCode == 201) {
         final responseData = json.decode(response.body);
-        print('✅ User created in database with ID: ${responseData['id']}');
+        AppLogger.success('✅ User created in database with ID: ${responseData['id']}');
         return responseData;
       } else if (response.statusCode == 404 || response.statusCode == 405) {
         // Fallback to local storage if endpoint issues
-        print('⚠️ Backend endpoint issue, creating locally');
+        AppLogger.warning('⚠️ Backend endpoint issue, creating locally');
         return {
           'id': DateTime.now().millisecondsSinceEpoch,
           'message': 'User created locally'
@@ -73,7 +74,7 @@ class DatabaseService {
         throw Exception('Failed to create user: ${response.body}');
       }
     } catch (e) {
-      print('Error creating user: $e');
+      AppLogger.error('Error creating user', e);
       throw e;
     }
   }
@@ -99,7 +100,7 @@ class DatabaseService {
         throw Exception('Failed to update user: ${response.body}');
       }
     } catch (e) {
-      print('Error updating user: $e');
+      AppLogger.error('Error updating user', e);
       throw e;
     }
   }
@@ -117,7 +118,7 @@ class DatabaseService {
         throw Exception('Failed to delete user: ${response.body}');
       }
     } catch (e) {
-      print('Error deleting user: $e');
+      AppLogger.error('Error deleting user', e);
       throw e;
     }
   }
@@ -138,7 +139,7 @@ class DatabaseService {
         throw Exception('Failed to load classes: ${response.statusCode}');
       }
     } catch (e) {
-      print('Error fetching classes: $e');
+      AppLogger.error('Error fetching classes', e);
       return {'classes': [], 'count': 0};
     }
   }
@@ -165,7 +166,7 @@ class DatabaseService {
         throw Exception('Failed to create class: ${response.body}');
       }
     } catch (e) {
-      print('Error creating class: $e');
+      AppLogger.error('Error creating class', e);
       throw e;
     }
   }
@@ -186,7 +187,7 @@ class DatabaseService {
         throw Exception('Failed to load subjects: ${response.statusCode}');
       }
     } catch (e) {
-      print('Error fetching subjects: $e');
+      AppLogger.error('Error fetching subjects', e);
       return {'subjects': [], 'count': 0};
     }
   }
@@ -213,7 +214,7 @@ class DatabaseService {
         throw Exception('Failed to create subject: ${response.body}');
       }
     } catch (e) {
-      print('Error creating subject: $e');
+      AppLogger.error('Error creating subject', e);
       throw e;
     }
   }
@@ -244,7 +245,7 @@ class DatabaseService {
         throw Exception('Failed to load documents: ${response.statusCode}');
       }
     } catch (e) {
-      print('Error fetching documents: $e');
+      AppLogger.error('Error fetching documents', e);
       return {'documents': [], 'count': 0};
     }
   }
@@ -283,7 +284,7 @@ class DatabaseService {
         throw Exception('Failed to upload document: ${response.body}');
       }
     } catch (e) {
-      print('Error uploading document: $e');
+      AppLogger.error('Error uploading document', e);
       throw e;
     }
   }
@@ -302,7 +303,7 @@ class DatabaseService {
         throw Exception('Failed to enroll user in class: ${response.body}');
       }
     } catch (e) {
-      print('Error enrolling user in class: $e');
+      AppLogger.error('Error enrolling user in class', e);
       throw e;
     }
   }
@@ -320,7 +321,7 @@ class DatabaseService {
         throw Exception('Failed to enroll user in subject: ${response.body}');
       }
     } catch (e) {
-      print('Error enrolling user in subject: $e');
+      AppLogger.error('Error enrolling user in subject', e);
       throw e;
     }
   }
@@ -339,7 +340,7 @@ class DatabaseService {
         throw Exception('Failed to get ERPNext status: ${response.statusCode}');
       }
     } catch (e) {
-      print('Error fetching ERPNext status: $e');
+      AppLogger.error('Error fetching ERPNext status', e);
       return {'message': 'No ERPNext details found'};
     }
   }
@@ -365,7 +366,7 @@ class DatabaseService {
         throw Exception('Failed to update ERPNext sync: ${response.body}');
       }
     } catch (e) {
-      print('Error updating ERPNext sync: $e');
+      AppLogger.error('Error updating ERPNext sync', e);
       throw e;
     }
   }
@@ -384,7 +385,7 @@ class DatabaseService {
       }
       return false;
     } catch (e) {
-      print('Health check failed: $e');
+      AppLogger.error('Health check failed', e);
       return false;
     }
   }

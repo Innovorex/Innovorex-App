@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'database_service.dart';
 import '../providers/app_provider.dart';
 import '../models/user.dart';
+import '../utils/logger.dart';
 
 /// Service to handle automatic dashboard refreshing
 /// Ensures all dashboards show latest data from database
@@ -24,14 +25,14 @@ class DashboardRefreshService {
       refreshDashboard(context);
     });
     
-    print('🔄 Auto-refresh started (every ${refreshInterval.inSeconds} seconds)');
+    AppLogger.info('🔄 Auto-refresh started (every ${refreshInterval.inSeconds} seconds)');
   }
   
   /// Stop automatic refresh
   static void stopAutoRefresh() {
     _refreshTimer?.cancel();
     _refreshTimer = null;
-    print('⏹️ Auto-refresh stopped');
+    AppLogger.info('⏹️ Auto-refresh stopped');
   }
   
   /// Manually refresh dashboard data
@@ -42,7 +43,7 @@ class DashboardRefreshService {
     final appProvider = Provider.of<AppProvider>(context, listen: false);
     
     try {
-      print('🔄 Refreshing dashboard data...');
+      AppLogger.info('🔄 Refreshing dashboard data...');
       
       // Fetch latest data from database
       final results = await Future.wait([
@@ -77,21 +78,21 @@ class DashboardRefreshService {
           }
         }
         
-        print('✅ Refreshed ${dbUsers.length} users');
+        AppLogger.success('✅ Refreshed ${dbUsers.length} users');
       }
       
       // Update classes if available
       if (classesData['classes'] != null) {
         final dbClasses = List<Map<String, dynamic>>.from(classesData['classes']);
         appProvider.updateClasses(dbClasses);
-        print('✅ Refreshed ${dbClasses.length} classes');
+        AppLogger.success('✅ Refreshed ${dbClasses.length} classes');
       }
       
       // Update subjects if available
       if (subjectsData['subjects'] != null) {
         final dbSubjects = List<Map<String, dynamic>>.from(subjectsData['subjects']);
         appProvider.updateSubjects(dbSubjects);
-        print('✅ Refreshed ${dbSubjects.length} subjects');
+        AppLogger.success('✅ Refreshed ${dbSubjects.length} subjects');
       }
       
       // Notify UI of updates
@@ -103,7 +104,7 @@ class DashboardRefreshService {
       }
       
     } catch (e) {
-      print('❌ Error refreshing dashboard: $e');
+      AppLogger.error('❌ Error refreshing dashboard', e);
     } finally {
       _isRefreshing = false;
     }

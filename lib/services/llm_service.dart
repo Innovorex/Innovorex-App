@@ -4,6 +4,7 @@ import '../config/constants.dart';
 import '../models/chat_message.dart';
 import '../models/document.dart';
 import 'innovorex_ai_service.dart';
+import '../utils/logger.dart';
 
 class LLMService {
   final Dio _dio = Dio();
@@ -33,17 +34,17 @@ class LLMService {
         onError: (DioException error, ErrorInterceptorHandler handler) {
           // Handle common HTTP errors silently to prevent console spam
           if (error.response?.statusCode == 401) {
-            print('LLM API: Unauthorized access - check API key');
+            AppLogger.warning('LLM API: Unauthorized access - check API key');
           } else if (error.response?.statusCode == 429) {
-            print('LLM API: Rate limit exceeded - please try again later');
+            AppLogger.warning('LLM API: Rate limit exceeded - please try again later');
           } else if (error.response?.statusCode == 500) {
-            print('LLM API: Server error - using fallback response');
+            AppLogger.warning('LLM API: Server error - using fallback response');
           } else if (error.type == DioExceptionType.connectionTimeout ||
                      error.type == DioExceptionType.receiveTimeout ||
                      error.type == DioExceptionType.sendTimeout) {
-            print('LLM API: Timeout - using fallback response');
+            AppLogger.warning('LLM API: Timeout - using fallback response');
           } else if (error.type == DioExceptionType.connectionError) {
-            print('LLM API: Connection error - using fallback response');
+            AppLogger.warning('LLM API: Connection error - using fallback response');
           }
           
           // Pass the error to the handler
@@ -162,7 +163,7 @@ Keep responses helpful, concise, and focused on platform usage.
     // Try Innovorex backend first (currently disabled)
     if (_useInnovorexBackend) {
       try {
-        print('🚀 Attempting Innovorex AI backend: ${AppConstants.frontendBaseUrl}');
+        AppLogger.info('🚀 Attempting Innovorex AI backend: ${AppConstants.frontendBaseUrl}');
         final response = await _innovorexService.sendMessage(message, []);
         
         return ChatMessage(
@@ -173,14 +174,14 @@ Keep responses helpful, concise, and focused on platform usage.
           documentContext: _currentDocument?.title,
         );
       } catch (e) {
-        print('❌ Innovorex backend failed, falling back to OpenRouter: $e');
+        AppLogger.warning('❌ Innovorex backend failed, falling back to OpenRouter: $e');
         // Fall back to OpenRouter if Innovorex fails
       }
     }
 
     // Use OpenRouter as primary (with specific system prompt)
     try {
-      print('🔄 Using OpenRouter LLM service');
+      AppLogger.info('🔄 Using OpenRouter LLM service');
       final response = await _dio.post(
         '/chat/completions',
         data: {
@@ -238,75 +239,6 @@ Keep responses helpful, concise, and focused on platform usage.
       return await sendDocumentMessage(message);
     } else {
       return await sendGeneralMessage(message);
-    }
-
-    // Fallback to OpenRouter
-    try {
-      print('🔄 Using OpenRouter fallback');
-      final systemPrompt = '''
-You are an AI assistant for Innovorex AI educational platform. 
-You must ONLY answer questions based on the provided document context. 
-If the question is outside the scope of the provided documents, politely inform the user that you can only answer questions related to the available materials.
-
-Document Context:
-$_documentContext
-
-Important Rules:
-1. Only provide information from the documents above
-2. If asked about something not in the documents, say "I can only provide information from the available course materials."
-3. Be helpful and educational in your responses
-4. Keep answers concise and relevant
-''';
-
-      final response = await _dio.post(
-        '/chat/completions',
-        data: {
-          'model': AppConstants.llmModel,
-          'messages': [
-            {'role': 'system', 'content': systemPrompt},
-            {'role': 'user', 'content': message},
-          ],
-          'temperature': 0.7,
-          'max_tokens': 1000,
-        },
-      );
-
-      final content = response.data['choices'][0]['message']['content'];
-      
-      return ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: content,
-        isUser: false,
-        timestamp: DateTime.now(),
-        documentContext: _contextDocuments.isNotEmpty 
-            ? _contextDocuments.map((d) => d.title).join(', ')
-            : null,
-      );
-    } catch (e) {
-      String errorMessage = 'Sorry, I encountered an error processing your request. Please try again.';
-      
-      if (e is DioException) {
-        if (e.response?.statusCode == 401) {
-          errorMessage = 'API access error. Please contact your administrator.';
-        } else if (e.response?.statusCode == 429) {
-          errorMessage = 'Too many requests. Please wait a moment and try again.';
-        } else if (e.response?.statusCode == 500) {
-          errorMessage = 'The AI service is temporarily unavailable. Please try again later.';
-        } else if (e.type == DioExceptionType.connectionTimeout ||
-                   e.type == DioExceptionType.receiveTimeout ||
-                   e.type == DioExceptionType.sendTimeout) {
-          errorMessage = 'Request timed out. Please check your connection and try again.';
-        } else if (e.type == DioExceptionType.connectionError) {
-          errorMessage = 'Connection error. Please check your internet connection.';
-        }
-      }
-      
-      return ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: errorMessage,
-        isUser: false,
-        timestamp: DateTime.now(),
-      );
     }
   }
 
@@ -404,7 +336,7 @@ Is there a specific aspect of this topic you'd like me to explain in more detail
       if (lowerMessage.contains('admin') || lowerMessage.contains('manage') || lowerMessage.contains('platform')) {
         response = '''As an Admin, here's what you can do in the Innovorex AI platform:
 
-👥 **User Management**: Add, edit, and manage students, teachers, and other admins
+👥 **User Management**: Add, edit, and manage students, instructors, and other admins
 📚 **Knowledge Base**: Overview all documents across all classes and subjects
 💬 **AI Assistant**: Get help understanding platform features and capabilities
 🔗 **Integration Hub**: Connect with ERPNext and other external systems
@@ -413,7 +345,7 @@ Is there a specific aspect of this topic you'd like me to explain in more detail
 📝 **Audit Logs**: Track all system activities and changes
 
 Key Admin Features:
-• Manage 108 users (38 students, 69 teachers, 1 admin)
+• Manage 108 users (38 students, 69 instructors, 1 admin)
 • Oversee 27 subjects across 32 classes
 • Monitor document uploads and student progress
 • Configure system integrations

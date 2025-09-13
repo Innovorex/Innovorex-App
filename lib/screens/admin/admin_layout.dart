@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
 import '../../services/dashboard_refresh_service.dart';
 import '../../utils/responsive_helper.dart';
+import '../../utils/logger.dart';
 
 class AdminLayout extends StatefulWidget {
   final Widget child;
@@ -40,7 +41,7 @@ class _AdminLayoutState extends State<AdminLayout> {
   void _handleSidebarNavigation(int index) {
     final route = _sidebarItems[index].route;
     if (route != null) {
-      print('🔄 Navigating to: $route');
+      AppLogger.debug('🔄 Navigating to: $route');
       context.go(route);
     }
   }
@@ -420,7 +421,7 @@ class _AdminLayoutState extends State<AdminLayout> {
                               maxLines: 1,
                             ) : null,
                             onTap: () {
-                              print('🖱️ Clicked on: ${item.label} (index: $index, route: ${item.route})');
+                              AppLogger.debug('🖱️ Clicked on: ${item.label} (index: $index, route: ${item.route})');
                               _handleSidebarNavigation(index);
                             },
                             contentPadding: EdgeInsets.symmetric(

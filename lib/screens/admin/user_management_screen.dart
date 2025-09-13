@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
 import '../../models/user.dart';
 import '../../services/database_service.dart';
+import '../../utils/logger.dart';
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -114,7 +115,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> with Single
       
       setState(() => _isLoading = false);
     } catch (e) {
-      print('Error loading database data: $e');
+      AppLogger.error('Error loading database data', e);
       setState(() => _isLoading = false);
       
       // Show error to user
@@ -167,7 +168,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> with Single
             try {
               await DatabaseService.enrollUserInClass(userId is int ? userId : int.tryParse(userId.toString()) ?? 0, classId);
             } catch (e) {
-              print('Enrollment error (non-critical): $e');
+              AppLogger.warning('Enrollment error (non-critical): $e');
             }
           }
           
@@ -183,7 +184,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> with Single
               try {
                 await DatabaseService.enrollUserInSubject(userId is int ? userId : int.tryParse(userId.toString()) ?? 0, subjectId);
               } catch (e) {
-                print('Subject enrollment error (non-critical): $e');
+                AppLogger.warning('Subject enrollment error (non-critical): $e');
               }
             }
           }
@@ -243,6 +244,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> with Single
     _emailController.text = user.email;
     _passwordController.text = ''; // Clear password field for editing
     setState(() {
+      // Use role as is
       _selectedRole = user.role;
       // Ensure the assigned class is in the available classes list
       if (user.assignedClass != null && !_availableClasses.contains(user.assignedClass!)) {
@@ -280,12 +282,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> with Single
                   password: _passwordController.text.isNotEmpty ? _passwordController.text : user.password,
                 );
                 
-                print('🔄 Updating user: ${updatedUser.email}');
-                print('  Role: ${updatedUser.role}');
+                AppLogger.info('🔄 Updating user: ${updatedUser.email}');
+                AppLogger.info('  Role: ${updatedUser.role}');
                 if (updatedUser.role == 'instructor' && updatedUser.assignedClassSubjects != null) {
-                  print('  Class-Subject assignments:');
+                  AppLogger.info('  Class-Subject assignments:');
                   for (var cs in updatedUser.assignedClassSubjects!) {
-                    print('    ${cs.className}: ${cs.subjects.join(", ")}');
+                    AppLogger.info('    ${cs.className}: ${cs.subjects.join(", ")}');
                   }
                 }
                 
@@ -377,7 +379,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> with Single
           
           // Role selection - Admin role removed (only one admin allowed)
           DropdownButtonFormField<String>(
-            value: _selectedRole,
+            value: (_selectedRole == 'student' || _selectedRole == 'instructor') ? _selectedRole : 'student',
             decoration: const InputDecoration(
               labelText: 'Role',
               border: OutlineInputBorder(),

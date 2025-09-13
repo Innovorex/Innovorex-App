@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'dart:convert';
 import '../config/constants.dart';
 import '../models/user.dart';
+import '../utils/logger.dart';
 
 class AuthService {
   static AuthService? _instance;
@@ -57,7 +58,7 @@ class AuthService {
           return;
         }
       } catch (e) {
-        print('Failed to load user from backend: $e');
+        AppLogger.error('Failed to load user from backend', e);
       }
     }
     
@@ -124,34 +125,34 @@ class AuthService {
         await _prefs?.setString(AppConstants.userRoleKey, _currentUser!.role);
         await _prefs?.setString(AppConstants.userNameKey, _currentUser!.name);
         
-        print('✅ Backend authentication successful for ${_currentUser!.role}: ${_currentUser!.name}');
+        AppLogger.success('✅ Backend authentication successful for ${_currentUser!.role}: ${_currentUser!.name}');
         return true;
       }
     } catch (e) {
-      print('⚠️ Backend login failed: $e');
-      print('Falling back to local authentication...');
+      AppLogger.warning('⚠️ Backend login failed: $e');
+      AppLogger.info('Falling back to local authentication...');
     }
     
     // Fallback to local authentication for demo accounts
     final userInfo = AppConstants.users[email.toLowerCase()];
     if (userInfo != null && userInfo['password'] == password) {
-      print('🔐 LOCAL AUTH: Attempting login for $email');
+      AppLogger.info('🔐 LOCAL AUTH: Attempting login for $email');
       
       // First check for persisted user updates from admin
       User? persistedUser = await _getPersistedUserData(email);
       
       if (persistedUser != null) {
         _currentUser = persistedUser;
-        print('✅ LOGIN SUCCESS: Using persisted user data for ${email}');
-        print('  Assigned Classes: ${persistedUser.assignedClasses.join(", ")}');
-        print('  All Subjects: ${persistedUser.getAllSubjects().join(", ")}');
+        AppLogger.success('✅ LOGIN SUCCESS: Using persisted user data for ${email}');
+        AppLogger.info('  Assigned Classes: ${persistedUser.assignedClasses.join(", ")}');
+        AppLogger.info('  All Subjects: ${persistedUser.getAllSubjects().join(", ")}');
         if (persistedUser.assignedClassSubjects != null) {
           for (var cs in persistedUser.assignedClassSubjects!) {
-            print('  ${cs.className}: ${cs.subjects.join(", ")}');
+            AppLogger.info('  ${cs.className}: ${cs.subjects.join(", ")}');
           }
         }
       } else {
-        print('ℹ️ No persisted data found, checking backend or using default...');
+        AppLogger.info('ℹ️ No persisted data found, checking backend or using default...');
         // Try to fetch real user data from backend
         User? backendUser = await _fetchUserFromBackend(email);
         
@@ -181,7 +182,7 @@ class AuthService {
       await _prefs?.setString(AppConstants.userRoleKey, _currentUser!.role);
       await _prefs?.setString(AppConstants.userNameKey, _currentUser!.name);
       
-      print('✅ Local authentication successful for ${_currentUser!.role}');
+      AppLogger.success('✅ Local authentication successful for ${_currentUser!.role}');
       
       // Try to authenticate with backend in background for API calls
       _authenticateWithBackend(email, password);
@@ -203,10 +204,10 @@ class AuthService {
         final data = response.data;
         final token = data['access_token'];
         _dio.options.headers['Authorization'] = 'Bearer $token';
-        print('✅ Background backend authentication successful');
+        AppLogger.success('✅ Background backend authentication successful');
       }
     } catch (e) {
-      print('⚠️ Background backend authentication failed: $e');
+      AppLogger.warning('⚠️ Background backend authentication failed: $e');
       // Continue with local auth only
     }
   }
@@ -259,14 +260,14 @@ class AuthService {
         }
       }
     } catch (e) {
-      print('Failed to fetch user from backend: $e');
+      AppLogger.error('Failed to fetch user from backend', e);
     }
     return null;
   }
   
   String _mapBackendRole(String backendRole) {
     switch (backendRole.toLowerCase()) {
-      case 'teacher':
+      case 'instructor':
         return 'instructor';
       case 'admin':
         return 'admin';
@@ -293,7 +294,7 @@ class AuthService {
       // Update stored user info
       _prefs?.setString(AppConstants.userNameKey, updatedUser.name);
       _prefs?.setString(AppConstants.userRoleKey, updatedUser.role);
-      print('✅ Current user data updated: ${updatedUser.email}');
+      AppLogger.info('✅ Current user data updated: ${updatedUser.email}');
     }
   }
   
@@ -325,7 +326,7 @@ class AuthService {
         );
       }
     } catch (e) {
-      print('⚠️ Failed to get persisted user data: $e');
+      AppLogger.warning('⚠️ Failed to get persisted user data: $e');
     }
     return null;
   }

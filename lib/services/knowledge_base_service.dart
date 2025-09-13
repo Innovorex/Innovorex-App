@@ -3,6 +3,7 @@ import 'dart:convert' show utf8;
 import 'package:dio/dio.dart';
 import '../models/document.dart';
 import '../config/constants.dart';
+import '../utils/logger.dart';
 
 class KnowledgeBaseService {
   static final List<Document> _documents = [];
@@ -92,7 +93,7 @@ class KnowledgeBaseService {
         return _documents;
       }
     } catch (e) {
-      print('Error fetching documents from backend: $e');
+      AppLogger.error('Error fetching documents from backend', e);
     }
     
     // Fallback to local data
@@ -144,7 +145,7 @@ class KnowledgeBaseService {
         return _documents.lastOrNull;
       }
     } catch (e) {
-      print('Error uploading document to backend: $e');
+      AppLogger.error('Error uploading document to backend', e);
     }
     
     // Fallback to local storage
@@ -187,7 +188,7 @@ class KnowledgeBaseService {
         return;
       }
     } catch (e) {
-      print('Error deleting document from backend: $e');
+      AppLogger.error('Error deleting document from backend', e);
     }
     
     // Fallback to local deletion

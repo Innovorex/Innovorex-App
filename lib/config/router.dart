@@ -18,6 +18,7 @@ import '../screens/admin/analytics_screen.dart';
 import '../screens/admin/settings_screen.dart';
 import '../screens/admin/audit_logs_screen.dart';
 import '../screens/admin/user_management_screen.dart';
+import '../utils/logger.dart';
 
 class AppRouter {
   static final GoRouter router = GoRouter(
@@ -188,14 +189,14 @@ class AppRouter {
       final isLoggingIn = state.matchedLocation == '/login';
       final isSplash = state.matchedLocation == '/';
       
-      print('🔍 Router redirect - Location: ${state.matchedLocation}, LoggedIn: $isLoggedIn, IsAdmin: ${provider.isAdmin}');
+      AppLogger.debug('🔍 Router redirect - Location: ${state.matchedLocation}, LoggedIn: $isLoggedIn, IsAdmin: ${provider.isAdmin}');
       
       if (isSplash) {
         return null;
       }
       
       if (!isLoggedIn && !isLoggingIn) {
-        print('❌ Not logged in, redirecting to /login');
+        AppLogger.warning('❌ Not logged in, redirecting to /login');
         return '/login';
       }
       
@@ -207,19 +208,19 @@ class AppRouter {
       
       // Allow navigation to admin routes if user is admin
       if (state.matchedLocation.startsWith('/admin') && !provider.isAdmin) {
-        print('⚠️ Non-admin trying to access admin route');
+        AppLogger.warning('⚠️ Non-admin trying to access admin route');
         return '/login';
       }
       
       // Allow navigation to instructor routes if user is instructor
       if (state.matchedLocation.startsWith('/instructor') && !provider.isInstructor) {
-        print('⚠️ Non-instructor trying to access instructor route');
+        AppLogger.warning('⚠️ Non-instructor trying to access instructor route');
         return '/login';
       }
       
       // Allow navigation to student routes if user is student
       if (state.matchedLocation.startsWith('/student') && !provider.isStudent) {
-        print('⚠️ Non-student trying to access student route');
+        AppLogger.warning('⚠️ Non-student trying to access student route');
         return '/login';
       }
       

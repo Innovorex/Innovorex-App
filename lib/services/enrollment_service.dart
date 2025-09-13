@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../config/constants.dart';
+import '../utils/logger.dart';
 
 class EnrollmentService {
   final Dio _dio = Dio();
@@ -25,7 +26,7 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error enrolling student: $e');
+      AppLogger.error('Error enrolling student', e);
       return false;
     }
   }
@@ -43,7 +44,7 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error bulk enrolling students: $e');
+      AppLogger.error('Error bulk enrolling students', e);
       return false;
     }
   }
@@ -59,60 +60,60 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error unenrolling student: $e');
+      AppLogger.error('Error unenrolling student', e);
       return false;
     }
   }
   
-  // Teacher Assignment Management
-  Future<bool> assignTeacher({
-    required String teacherId,
+  // Instructor Assignment Management
+  Future<bool> assignInstructor({
+    required String instructorId,
     required String subjectId,
     String? classId,
   }) async {
     try {
-      final response = await _dio.post('/api/assignments/teacher/assign', data: {
-        'teacher_id': teacherId,
+      final response = await _dio.post('/api/assignments/instructor/assign', data: {
+        'instructor_id': instructorId,
         'subject_id': subjectId,
         'class_id': classId,
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error assigning teacher: $e');
+      AppLogger.error('Error assigning instructor', e);
       return false;
     }
   }
   
-  Future<bool> assignTeacherBulk({
-    required String teacherId,
+  Future<bool> assignInstructorBulk({
+    required String instructorId,
     required List<Map<String, String>> assignments,
   }) async {
     try {
-      final response = await _dio.post('/api/assignments/teacher/assign-bulk', data: {
-        'teacher_id': teacherId,
+      final response = await _dio.post('/api/assignments/instructor/assign-bulk', data: {
+        'instructor_id': instructorId,
         'assignments': assignments,
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error bulk assigning teacher: $e');
+      AppLogger.error('Error bulk assigning instructor', e);
       return false;
     }
   }
   
-  Future<bool> unassignTeacher({
-    required String teacherId,
+  Future<bool> unassignInstructor({
+    required String instructorId,
     required String subjectId,
     String? classId,
   }) async {
     try {
-      final response = await _dio.delete('/api/assignments/teacher/unassign', data: {
-        'teacher_id': teacherId,
+      final response = await _dio.delete('/api/assignments/instructor/unassign', data: {
+        'instructor_id': instructorId,
         'subject_id': subjectId,
         'class_id': classId,
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error unassigning teacher: $e');
+      AppLogger.error('Error unassigning instructor', e);
       return false;
     }
   }
@@ -129,7 +130,7 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error linking subject to class: $e');
+      AppLogger.error('Error linking subject to class', e);
       return false;
     }
   }
@@ -145,7 +146,7 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error unlinking subject from class: $e');
+      AppLogger.error('Error unlinking subject from class', e);
       return false;
     }
   }
@@ -158,7 +159,7 @@ class EnrollmentService {
         return response.data ?? [];
       }
     } catch (e) {
-      print('Error fetching class students: $e');
+      AppLogger.error('Error fetching class students', e);
     }
     return [];
   }
@@ -170,43 +171,43 @@ class EnrollmentService {
         return response.data ?? [];
       }
     } catch (e) {
-      print('Error fetching student classes: $e');
+      AppLogger.error('Error fetching student classes', e);
     }
     return [];
   }
   
-  Future<List<dynamic>> getTeacherClasses(String teacherId) async {
+  Future<List<dynamic>> getInstructorClasses(String instructorId) async {
     try {
-      final response = await _dio.get('/api/enrollments/teacher/$teacherId/classes');
+      final response = await _dio.get('/api/enrollments/instructor/$instructorId/classes');
       if (response.statusCode == 200) {
         return response.data ?? [];
       }
     } catch (e) {
-      print('Error fetching teacher classes: $e');
+      AppLogger.error('Error fetching instructor classes', e);
     }
     return [];
   }
   
-  Future<List<dynamic>> getTeacherSubjects(String teacherId) async {
+  Future<List<dynamic>> getInstructorSubjects(String instructorId) async {
     try {
-      final response = await _dio.get('/api/enrollments/teacher/$teacherId/subjects');
+      final response = await _dio.get('/api/enrollments/instructor/$instructorId/subjects');
       if (response.statusCode == 200) {
         return response.data ?? [];
       }
     } catch (e) {
-      print('Error fetching teacher subjects: $e');
+      AppLogger.error('Error fetching instructor subjects', e);
     }
     return [];
   }
   
-  Future<List<dynamic>> getSubjectTeachers(String subjectId) async {
+  Future<List<dynamic>> getSubjectInstructors(String subjectId) async {
     try {
-      final response = await _dio.get('/api/enrollments/subject/$subjectId/teachers');
+      final response = await _dio.get('/api/enrollments/subject/$subjectId/instructors');
       if (response.statusCode == 200) {
         return response.data ?? [];
       }
     } catch (e) {
-      print('Error fetching subject teachers: $e');
+      AppLogger.error('Error fetching subject instructors', e);
     }
     return [];
   }
@@ -218,7 +219,7 @@ class EnrollmentService {
         return response.data ?? [];
       }
     } catch (e) {
-      print('Error fetching class subjects: $e');
+      AppLogger.error('Error fetching class subjects', e);
     }
     return [];
   }
@@ -230,7 +231,7 @@ class EnrollmentService {
         return response.data ?? [];
       }
     } catch (e) {
-      print('Error fetching subject classes: $e');
+      AppLogger.error('Error fetching subject classes', e);
     }
     return [];
   }
@@ -242,19 +243,19 @@ class EnrollmentService {
         return response.data ?? {};
       }
     } catch (e) {
-      print('Error fetching class summary: $e');
+      AppLogger.error('Error fetching class summary', e);
     }
     return {};
   }
   
-  Future<Map<String, dynamic>> getTeacherSummary(String teacherId) async {
+  Future<Map<String, dynamic>> getInstructorSummary(String instructorId) async {
     try {
-      final response = await _dio.get('/api/assignments/summary/teacher/$teacherId');
+      final response = await _dio.get('/api/assignments/summary/instructor/$instructorId');
       if (response.statusCode == 200) {
         return response.data ?? {};
       }
     } catch (e) {
-      print('Error fetching teacher summary: $e');
+      AppLogger.error('Error fetching instructor summary', e);
     }
     return {};
   }
@@ -266,7 +267,7 @@ class EnrollmentService {
         return response.data ?? {};
       }
     } catch (e) {
-      print('Error fetching dashboard data: $e');
+      AppLogger.error('Error fetching dashboard data', e);
     }
     return {};
   }
@@ -283,7 +284,7 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error creating class: $e');
+      AppLogger.error('Error creating class', e);
       return false;
     }
   }
@@ -301,7 +302,7 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error creating subject: $e');
+      AppLogger.error('Error creating subject', e);
       return false;
     }
   }
@@ -320,7 +321,7 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error updating subject: $e');
+      AppLogger.error('Error updating subject', e);
       return false;
     }
   }
@@ -336,27 +337,27 @@ class EnrollmentService {
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error editing class subjects: $e');
+      AppLogger.error('Error editing class subjects', e);
       return false;
     }
   }
   
-  Future<bool> editTeacherAssignment({
-    required String teacherId,
+  Future<bool> editInstructorAssignment({
+    required String instructorId,
     required String oldSubjectId,
     required String newSubjectId,
     String? classId,
   }) async {
     try {
-      final response = await _dio.put('/api/assignments/edit/teacher-assignment', data: {
-        'teacher_id': teacherId,
+      final response = await _dio.put('/api/assignments/edit/instructor-assignment', data: {
+        'instructor_id': instructorId,
         'old_subject_id': oldSubjectId,
         'new_subject_id': newSubjectId,
         'class_id': classId,
       });
       return response.statusCode == 200;
     } catch (e) {
-      print('Error editing teacher assignment: $e');
+      AppLogger.error('Error editing instructor assignment', e);
       return false;
     }
   }

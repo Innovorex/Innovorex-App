@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../providers/app_provider.dart';
 import '../../models/user.dart';
+import '../../utils/logger.dart';
 
 class ERPNextScreen extends StatefulWidget {
   const ERPNextScreen({super.key});
@@ -227,10 +228,10 @@ class _ERPNextScreenState extends State<ERPNextScreen>
     final activeConnection = appProvider.activeERPNextConnection;
     final connections = appProvider.erpNextConnections;
     
-    print('🖥️ Building Overview Tab:');
-    print('📊 Connections count: ${connections.length}');
-    print('🔗 Active connection: ${activeConnection?.name}');
-    print('📝 Connections list: ${connections.map((c) => c.name).toList()}');
+    AppLogger.debug('🖥️ Building Overview Tab:');
+    AppLogger.debug('📊 Connections count: ${connections.length}');
+    AppLogger.debug('🔗 Active connection: ${activeConnection?.name}');
+    AppLogger.debug('📝 Connections list: ${connections.map((c) => c.name).toList()}');
     
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -547,10 +548,10 @@ class _ERPNextScreenState extends State<ERPNextScreen>
     final connections = appProvider.erpNextConnections;
     final activeConnection = appProvider.activeERPNextConnection;
     
-    print('🖥️ Building Connections Tab:');
-    print('📊 Connections count: ${connections.length}');
-    print('🔗 Active connection: ${activeConnection?.name}');
-    print('📝 Connections list: ${connections.map((c) => c.name).toList()}');
+    AppLogger.debug('🖥️ Building Connections Tab:');
+    AppLogger.debug('📊 Connections count: ${connections.length}');
+    AppLogger.debug('🔗 Active connection: ${activeConnection?.name}');
+    AppLogger.debug('📝 Connections list: ${connections.map((c) => c.name).toList()}');
     
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),

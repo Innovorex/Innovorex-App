@@ -52,9 +52,6 @@ class _InstructorDashboardState extends State<InstructorDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final user = appProvider.currentUser;
-    final documents = appProvider.documents;
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
     

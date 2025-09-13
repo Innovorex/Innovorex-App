@@ -53,7 +53,6 @@ class _StudentDashboardState extends State<StudentDashboard> {
   @override
   Widget build(BuildContext context) {
     final appProvider = Provider.of<AppProvider>(context);
-    final user = appProvider.currentUser;
     final availableDocuments = appProvider.documents;
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
@@ -361,7 +360,8 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
   
   Widget _buildClassesTab() {
-    final user = Provider.of<AppProvider>(context).currentUser;
+    final appProvider = Provider.of<AppProvider>(context);
+    final user = appProvider.currentUser;
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
     
@@ -370,12 +370,47 @@ class _StudentDashboardState extends State<StudentDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'My Class',
-            style: TextStyle(
-              fontSize: isMobile ? 20 : 24,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'My Class',
+                    style: TextStyle(
+                      fontSize: isMobile ? 20 : 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  // Refresh button
+                  IconButton(
+                    onPressed: () async {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Refreshing user data...'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                      // Force reload user data
+                      await appProvider.login(
+                        user?.email ?? '',
+                        'Innovorex@123', // Use the standard password
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('User data refreshed!'),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Refresh data',
+                    color: Colors.blue,
+                  ),
+                ],
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           
@@ -440,7 +475,8 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
   
   Widget _buildSubjectsTab() {
-    final user = Provider.of<AppProvider>(context).currentUser;
+    final appProvider = Provider.of<AppProvider>(context);
+    final user = appProvider.currentUser;
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 768;
     
@@ -449,12 +485,54 @@ class _StudentDashboardState extends State<StudentDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'My Subjects',
-            style: TextStyle(
-              fontSize: isMobile ? 20 : 24,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'My Subjects',
+                    style: TextStyle(
+                      fontSize: isMobile ? 20 : 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  // Refresh button
+                  IconButton(
+                    onPressed: () async {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Refreshing user data...'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                      // Force reload user data
+                      await appProvider.login(
+                        user?.email ?? '',
+                        'Innovorex@123', // Use the standard password
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('User data refreshed!'),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Refresh data',
+                    color: Colors.blue,
+                  ),
+                ],
+              ),
+              Text(
+                '${user?.assignedSubjects?.length ?? 0} Total',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           

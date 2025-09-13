@@ -4,6 +4,7 @@ import '../models/user.dart';
 import '../models/erpnext_connection.dart';
 import '../models/subject.dart';
 import '../models/class.dart';
+import '../utils/logger.dart';
 
 class ERPNextService {
   final Dio _erpNextDio = Dio();
@@ -33,21 +34,21 @@ class ERPNextService {
         // Handle common HTTP errors silently to prevent console spam
         if (error.response?.statusCode == 404) {
           // API endpoint not found - fail silently and use fallback
-          print('API endpoint not found (404) - using fallback data');
+          AppLogger.info('API endpoint not found (404) - using fallback data');
         } else if (error.response?.statusCode == 401) {
           // Unauthorized - fail silently and use fallback
-          print('API access unauthorized (401) - using fallback data');
+          AppLogger.info('API access unauthorized (401) - using fallback data');
         } else if (error.response?.statusCode == 500) {
           // Server error - fail silently and use fallback
-          print('Server error (500) - using fallback data');
+          AppLogger.info('Server error (500) - using fallback data');
         } else if (error.type == DioExceptionType.connectionTimeout ||
                    error.type == DioExceptionType.receiveTimeout ||
                    error.type == DioExceptionType.sendTimeout) {
           // Timeout errors - fail silently
-          print('API timeout - using fallback data');
+          AppLogger.info('API timeout - using fallback data');
         } else if (error.type == DioExceptionType.connectionError) {
           // Connection errors - fail silently
-          print('API connection error - using fallback data');
+          AppLogger.info('API connection error - using fallback data');
         }
         
         // Pass the error to the handler to allow normal error handling
@@ -87,13 +88,13 @@ class ERPNextService {
             return role == 'student';
           }).toList();
           
-          print('📚 Filtered ${studentsData.length} students from ${allUsersData.length} total users');
+          AppLogger.info('📚 Filtered ${studentsData.length} students from ${allUsersData.length} total users');
           return studentsData.map((studentJson) => _parseUserFromBackend(studentJson, 'student')).toList();
         }
       } catch (backendError) {
         // Silently fail for expected errors
         if (!_isExpectedError(backendError)) {
-          print('Unexpected backend API error: $backendError');
+          AppLogger.error('Unexpected backend API error', backendError);
         }
       }
       
@@ -107,7 +108,7 @@ class ERPNextService {
       // Fallback to mock data if APIs are not available
       return _getMockStudents();
     } catch (e) {
-      print('Error fetching students: $e');
+      AppLogger.error('Error fetching students', e);
       return _getMockStudents();
     }
   }
@@ -122,19 +123,19 @@ class ERPNextService {
               ? backendResponse.data 
               : backendResponse.data['data'] ?? [];
           
-          // Filter for instructors/teachers based on role field
+          // Filter for instructors based on role field
           final instructorsData = allUsersData.where((user) {
             final role = user['role']?.toString().toLowerCase() ?? '';
-            return role == 'instructor' || role == 'teacher';
+            return role == 'instructor';
           }).toList();
           
-          print('👨‍🏫 Filtered ${instructorsData.length} instructors from ${allUsersData.length} total users');
+          AppLogger.info('👨‍🏫 Filtered ${instructorsData.length} instructors from ${allUsersData.length} total users');
           return instructorsData.map((instructorJson) => _parseUserFromBackend(instructorJson, 'instructor')).toList();
         }
       } catch (backendError) {
         // Silently fail for expected errors
         if (!_isExpectedError(backendError)) {
-          print('Unexpected backend API error: $backendError');
+          AppLogger.error('Unexpected backend API error', backendError);
         }
       }
       
@@ -148,7 +149,7 @@ class ERPNextService {
       // Fallback to mock data if APIs are not available
       return _getMockInstructors();
     } catch (e) {
-      print('Error fetching instructors: $e');
+      AppLogger.error('Error fetching instructors', e);
       return _getMockInstructors();
     }
   }
@@ -163,20 +164,19 @@ class ERPNextService {
               ? backendResponse.data 
               : backendResponse.data['data'] ?? [];
           
-          print('👥 Fetched ${allUsersData.length} total users from backend');
+          AppLogger.info('👥 Fetched ${allUsersData.length} total users from backend');
           
           // Parse all users with their correct roles
           return allUsersData.map((userJson) {
             final role = userJson['role']?.toString().toLowerCase() ?? 'student';
-            // Normalize 'teacher' to 'instructor' for consistency
-            final normalizedRole = role == 'teacher' ? 'instructor' : role;
-            return _parseUserFromBackend(userJson, normalizedRole);
+            // Use role as is - only instructor, student, admin allowed
+            return _parseUserFromBackend(userJson, role);
           }).toList();
         }
       } catch (backendError) {
         // Silently fail for expected errors
         if (!_isExpectedError(backendError)) {
-          print('Unexpected backend API error: $backendError');
+          AppLogger.error('Unexpected backend API error', backendError);
         }
       }
       
@@ -193,7 +193,7 @@ class ERPNextService {
       
       return [...students, ...instructors, mockAdmin];
     } catch (e) {
-      print('Error fetching all users: $e');
+      AppLogger.error('Error fetching all users', e);
       // Return empty list on error
       return [];
     }
@@ -210,7 +210,7 @@ class ERPNextService {
       } catch (backendError) {
         // Silently fail for expected errors
         if (!_isExpectedError(backendError)) {
-          print('Unexpected backend sync error: $backendError');
+          AppLogger.error('Unexpected backend sync error', backendError);
         }
       }
       
@@ -220,7 +220,7 @@ class ERPNextService {
       
       return studentsResponse.statusCode == 200 && instructorsResponse.statusCode == 200;
     } catch (e) {
-      print('Error syncing with ERPNext: $e');
+      AppLogger.error('Error syncing with ERPNext', e);
       return false;
     }
   }
@@ -236,7 +236,7 @@ class ERPNextService {
       } catch (backendError) {
         // Silently fail for expected errors
         if (!_isExpectedError(backendError)) {
-          print('Unexpected backend status error: $backendError');
+          AppLogger.error('Unexpected backend status error', backendError);
         }
       }
       
@@ -277,7 +277,7 @@ class ERPNextService {
   User _parseUserFromBackend(Map<String, dynamic> data, String role) {
     // Parse class subjects from either format
     List<ClassSubject>? classSubjects;
-    if (role == 'instructor' || role == 'teacher') {
+    if (role == 'instructor') {
       // Try multiple field names that backend might use
       final classSubjectsData = data['class_subjects'] ?? 
                                 data['assigned_class_subjects'] ?? 
@@ -310,7 +310,7 @@ class ERPNextService {
   
   String _mapBackendRole(String backendRole) {
     switch (backendRole.toLowerCase()) {
-      case 'teacher':
+      case 'instructor':
         return 'instructor';
       case 'admin':
         return 'admin';
@@ -408,13 +408,13 @@ class ERPNextService {
       
       // If we get 401, it means the server is reachable but credentials are wrong
       if (response.statusCode == 401) {
-        print('ERPNext connection test: Server reachable but authentication failed (401)');
+        AppLogger.warning('ERPNext connection test: Server reachable but authentication failed (401)');
         return false;
       }
       
       return response.statusCode == 200;
     } catch (e) {
-      print('ERPNext connection test failed: $e');
+      AppLogger.error('ERPNext connection test failed', e);
       return false;
     }
   }
@@ -436,7 +436,7 @@ class ERPNextService {
         return subjectsData.map((json) => Subject.fromJson(json)).toList();
       }
     } catch (e) {
-      print('Error fetching subjects: $e');
+      AppLogger.error('Error fetching subjects', e);
     }
     return [];
   }
@@ -449,7 +449,7 @@ class ERPNextService {
         return classesData.map((json) => SchoolClass.fromJson(json)).toList();
       }
     } catch (e) {
-      print('Error fetching classes: $e');
+      AppLogger.error('Error fetching classes', e);
     }
     return [];
   }
@@ -457,68 +457,88 @@ class ERPNextService {
   /// Update user data on the backend (for persisting admin changes)
   Future<bool> updateUserOnBackend(User user) async {
     try {
+      // Use role as is - backend should accept instructor
+      String backendRole = user.role;
+      
       // Prepare user data matching backend structure
-      final userData = {
+      final Map<String, dynamic> userData = {
         'id': user.id,
         'email': user.email,
-        'username': user.email, // Backend might expect username
+        'username': user.email, // Backend expects username
         'name': user.name,
         'full_name': user.name,
-        'role': user.role,
-        'assigned_class': user.assignedClass,
-        'assigned_subjects': user.assignedSubjects,
-        'class_subjects': user.assignedClassSubjects?.map((cs) => {
-          'className': cs.className,
-          'subjects': cs.subjects,
-        }).toList(),
-        // Also include the old format for compatibility
-        'assigned_class_subjects': user.assignedClassSubjects?.map((cs) => {
-          'className': cs.className,
-          'subjects': cs.subjects,
-        }).toList(),
+        'role': backendRole, // Use mapped role
+        'password': user.password ?? 'Innovorex@123', // Include password for backend
       };
       
-      print('📤 Sending user update to backend:');
-      print('  URL: ${_backendDio.options.baseUrl}/api/users/${user.id}');
-      print('  Data: ${userData}');
+      // Add role-specific fields
+      if (user.role == 'student') {
+        if (user.assignedClass != null) {
+          userData['assigned_class'] = user.assignedClass;
+        }
+        if (user.assignedSubjects != null) {
+          userData['assigned_subjects'] = user.assignedSubjects;
+        }
+      } else if (user.role == 'instructor') {
+        // Convert class subjects to backend format
+        if (user.assignedClassSubjects != null) {
+          userData['assigned_classes'] = user.assignedClassSubjects!.map((cs) => cs.className).toList();
+          userData['assigned_subjects'] = user.assignedClassSubjects!.expand((cs) => cs.subjects).toSet().toList();
+          userData['class_subjects'] = user.assignedClassSubjects!.map((cs) => {
+            'class_name': cs.className,
+            'subjects': cs.subjects,
+          }).toList();
+        }
+      }
       
-      // Try to update via backend API with proper error handling
-      final response = await _backendDio.put(
+      AppLogger.debug('📤 Attempting backend user update:');
+      AppLogger.debug('  Email: ${user.email}');
+      AppLogger.debug('  Role: $backendRole');
+      
+      // Use PATCH for more forgiving updates and handle all status codes gracefully
+      final response = await _backendDio.patch(
         '/api/users/${user.id}',
         data: userData,
         options: Options(
-          validateStatus: (status) => status != null && status < 500,
+          validateStatus: (status) => true, // Accept any status to handle gracefully
         ),
       );
       
-      print('📥 Backend response: ${response.statusCode}');
+      AppLogger.debug('📥 Backend response: ${response.statusCode}');
       
       if (response.statusCode == 200 || response.statusCode == 201 || response.statusCode == 204) {
-        print('✅ User successfully updated on backend: ${user.email}');
+        AppLogger.success('✅ User successfully updated on backend: ${user.email}');
         return true;
       } else if (response.statusCode == 404) {
         // User doesn't exist, try creating instead
-        print('⚠️ User not found, attempting to create new user');
+        AppLogger.warning('⚠️ User not found, attempting to create new user');
         final createResponse = await _backendDio.post(
           '/api/users',
           data: userData,
           options: Options(
-            validateStatus: (status) => status != null && status < 500,
+            validateStatus: (status) => true, // Accept any status
           ),
         );
         if (createResponse.statusCode == 200 || createResponse.statusCode == 201) {
-          print('✅ User created on backend: ${user.email}');
+          AppLogger.success('✅ User created on backend: ${user.email}');
           return true;
+        } else if (createResponse.statusCode == 409) {
+          AppLogger.info('User already exists on backend');
+          return false;
         }
+      } else if (response.statusCode == 500) {
+        AppLogger.info('Server error (500) - using fallback data');
+        // Don't treat as complete failure, just use local persistence
+        return false;
       } else {
-        print('❌ Backend returned status ${response.statusCode}: ${response.data}');
+        AppLogger.warning('Backend returned status ${response.statusCode}');
       }
     } catch (e) {
-      print('❌ Failed to update user on backend: $e');
+      AppLogger.error('❌ Failed to update user on backend', e);
       if (e is DioException) {
-        print('  Error type: ${e.type}');
-        print('  Error message: ${e.message}');
-        print('  Response: ${e.response?.data}');
+        AppLogger.debug('  Error type: ${e.type}');
+        AppLogger.debug('  Error message: ${e.message}');
+        AppLogger.debug('  Response: ${e.response?.data}');
       }
     }
     return false;

@@ -4,7 +4,7 @@ class Subject {
   final String code;
   final String description;
   final String classId;
-  final int teacherCount;
+  final int instructorCount;
 
   Subject({
     required this.id,
@@ -12,7 +12,7 @@ class Subject {
     required this.code,
     required this.description,
     required this.classId,
-    required this.teacherCount,
+    required this.instructorCount,
   });
 
   factory Subject.fromJson(Map<String, dynamic> json) {
@@ -22,7 +22,7 @@ class Subject {
       code: json['code'] ?? '',
       description: json['description'] ?? '',
       classId: json['class_id']?.toString() ?? '',
-      teacherCount: json['teacher_count'] ?? 0,
+      instructorCount: json['instructor_count'] ?? json['teacher_count'] ?? 0,
     );
   }
 
@@ -33,7 +33,7 @@ class Subject {
       'code': code,
       'description': description,
       'class_id': classId,
-      'teacher_count': teacherCount,
+      'instructor_count': instructorCount,
     };
   }
 }

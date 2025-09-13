@@ -150,14 +150,16 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
       );
     }
     
+    final bool isScrollable = ResponsiveHelper.isMobile(context) || ResponsiveHelper.isTablet(context);
+    
     return TabBar(
       controller: _tabController,
       labelColor: Theme.of(context).primaryColor,
       unselectedLabelColor: Colors.grey[600],
       indicatorColor: Theme.of(context).primaryColor,
       indicatorWeight: 3,
-      isScrollable: ResponsiveHelper.isMobile(context) || ResponsiveHelper.isTablet(context),
-      tabAlignment: ResponsiveHelper.isMobile(context) ? TabAlignment.start : TabAlignment.fill,
+      isScrollable: isScrollable,
+      tabAlignment: isScrollable ? TabAlignment.start : TabAlignment.fill,
       tabs: tabs.map((tabName) => Tab(
         text: tabName,
         height: ResponsiveHelper.getResponsiveValue(context, xs: 40.0, sm: 45.0, md: 50.0, defaultValue: 48.0),
@@ -568,7 +570,7 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
                           Icon(Icons.person, size: 14, color: Colors.grey),
                           const SizedBox(width: 4),
                           Text(
-                            '${subject.teacherCount} teachers',
+                            '${subject.instructorCount} instructors',
                             style: TextStyle(fontSize: 12),
                           ),
                         ],

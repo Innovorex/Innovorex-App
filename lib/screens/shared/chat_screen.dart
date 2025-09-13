@@ -5,6 +5,7 @@ import '../../providers/app_provider.dart';
 import '../../models/chat_message.dart';
 import '../../models/document.dart';
 import '../../models/user.dart';
+import '../../utils/logger.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -291,8 +292,8 @@ class _ChatScreenState extends State<ChatScreen>
     
     // Debug output
     if (allClasses.isEmpty || allSubjects.isEmpty) {
-      print('⚠️ Chat Screen: Classes (${allClasses.length}) or Subjects (${allSubjects.length}) not loaded');
-      print('User role: ${user?.role}');
+      AppLogger.warning('⚠️ Chat Screen: Classes (${allClasses.length}) or Subjects (${allSubjects.length}) not loaded');
+      AppLogger.info('User role: ${user?.role}');
     }
     
     // Get available subjects and classes based on user role

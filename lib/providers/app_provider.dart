@@ -14,6 +14,7 @@ import '../services/knowledge_base_service.dart';
 import '../services/llm_service.dart';
 import '../services/chat_service.dart';
 import '../services/sync_service.dart';
+import '../utils/logger.dart';
 
 class AppProvider extends ChangeNotifier {
   final AuthService _authService = AuthService.instance;
@@ -27,7 +28,7 @@ class AppProvider extends ChangeNotifier {
   List<User> _allUsers = [];  // All users including admin
   List<Subject> _subjects = [];
   List<SchoolClass> _classes = [];
-  List<ChatMessage> _chatMessages = [];
+  final List<ChatMessage> _chatMessages = [];
   Document? _selectedDocument;
   List<ERPNextConnection> _erpNextConnections = [];
   ERPNextConnection? _activeERPNextConnection;
@@ -38,7 +39,7 @@ class AppProvider extends ChangeNotifier {
   
   AppProvider() {
     // Initialize ERPNext connections immediately in constructor
-    print('🏗️ AppProvider constructor - initializing services');
+    AppLogger.info('🏗️ AppProvider constructor - initializing services');
     _initializeDefaultERPNextConnection();
     _initializeBackendServices();
     _initializeSyncService();
@@ -73,10 +74,10 @@ class AppProvider extends ChangeNotifier {
     
     // Listen to sync status
     _syncService.syncStatus.listen((status) {
-      print('Sync status: $status');
+      AppLogger.info('Sync status: $status');
       if (status == SyncStatus.error) {
         // Handle sync errors
-        print('Sync error occurred');
+        AppLogger.error('Sync error occurred');
       }
     });
   }
@@ -119,13 +120,13 @@ class AppProvider extends ChangeNotifier {
   }
   
   Future<void> initialize() async {
-    print('🚀 Starting AppProvider initialization...');
+    AppLogger.info('🚀 Starting AppProvider initialization...');
     await _authService.init();
-    print('✅ Auth service initialized');
+    AppLogger.success('✅ Auth service initialized');
     
     // Initialize ERPNext connection immediately and synchronously
     _initializeDefaultERPNextConnection();
-    print('✅ ERPNext connection initialized');
+    AppLogger.success('✅ ERPNext connection initialized');
     
     // ALWAYS try to fetch backend data first
     bool backendDataLoaded = false;
@@ -138,36 +139,36 @@ class AppProvider extends ChangeNotifier {
         if (_authService.isAdmin) {
           await fetchERPNextData();
           await KnowledgeBaseService.fetchDocuments();
-          print('✅ Backend data loaded for admin user');
+          AppLogger.success('✅ Backend data loaded for admin user');
           backendDataLoaded = true;
         } else if (_authService.isInstructor) {
           await KnowledgeBaseService.fetchDocuments();
-          print('✅ Backend data loaded for instructor user');
+          AppLogger.success('✅ Backend data loaded for instructor user');
           backendDataLoaded = true;
         } else if (_authService.isStudent) {
           await KnowledgeBaseService.fetchDocuments();
-          print('✅ Backend data loaded for student user');
+          AppLogger.success('✅ Backend data loaded for student user');
           backendDataLoaded = true;
         }
       } else {
         // Even if not logged in, try to load public backend data
         await _loadPublicBackendData();
         backendDataLoaded = true;
-        print('✅ Public backend data loaded');
+        AppLogger.success('✅ Public backend data loaded');
       }
     } catch (e) {
-      print('⚠️ Backend data loading failed: $e');
+      AppLogger.warning('⚠️ Backend data loading failed: $e');
     }
     
     // Only use sample data as absolute last resort
     if (!backendDataLoaded) {
       KnowledgeBaseService.initializeSampleData();
-      print('⚠️ Using sample data as fallback - backend unavailable');
+      AppLogger.warning('⚠️ Using sample data as fallback - backend unavailable');
     }
     
     // Use Future.microtask to avoid calling notifyListeners during build
     Future.microtask(() => notifyListeners());
-    print('🏁 AppProvider initialization complete');
+    AppLogger.success('🏁 AppProvider initialization complete');
   }
   
   /// Test backend connectivity
@@ -183,9 +184,9 @@ class AppProvider extends ChangeNotifier {
   Future<void> _loadPublicBackendData() async {
     try {
       await fetchSubjectsAndClasses();
-      print('✅ Public backend data (subjects and classes) loaded');
+      AppLogger.success('✅ Public backend data (subjects and classes) loaded');
     } catch (e) {
-      print('⚠️ Failed to load public backend data: $e');
+      AppLogger.warning('⚠️ Failed to load public backend data: $e');
       rethrow;
     }
   }
@@ -246,7 +247,7 @@ class AppProvider extends ChangeNotifier {
     
     // Separate users by role
     _students = allUsersResponse.where((user) => user.role == 'student').toList();
-    _instructors = allUsersResponse.where((user) => user.role == 'instructor' || user.role == 'teacher').toList();
+    _instructors = allUsersResponse.where((user) => user.role == 'instructor').toList();
     final admins = allUsersResponse.where((user) => user.role == 'admin').toList();
     
     // Combine all users for admin view (including admins)
@@ -258,10 +259,10 @@ class AppProvider extends ChangeNotifier {
     // Sort all users by name for better display
     _allUsers.sort((a, b) => a.name.compareTo(b.name));
     
-    print('✅ Fetched ${_students.length} students, ${_instructors.length} instructors, and ${admins.length} admins');
-    print('📊 Total users loaded: ${_allUsers.length}');
-    print('📚 Subjects loaded: ${_subjects.length}');
-    print('🏫 Classes loaded: ${_classes.length}');
+    AppLogger.success('✅ Fetched ${_students.length} students, ${_instructors.length} instructors, and ${admins.length} admins');
+    AppLogger.info('📊 Total users loaded: ${_allUsers.length}');
+    AppLogger.info('📚 Subjects loaded: ${_subjects.length}');
+    AppLogger.info('🏫 Classes loaded: ${_classes.length}');
     
     _setLoading(false);
     notifyListeners();
@@ -277,7 +278,7 @@ class AppProvider extends ChangeNotifier {
       _classes = await _erpNextService.fetchClasses();
       _classes.sort((a, b) => a.name.compareTo(b.name));
     } catch (e) {
-      print('Error fetching subjects and classes: $e');
+      AppLogger.error('Error fetching subjects and classes', e);
     }
   }
   
@@ -500,13 +501,13 @@ class AppProvider extends ChangeNotifier {
       
       return status;
     } catch (e) {
-      print('Error testing ERPNext connection: $e');
+      AppLogger.error('Error testing ERPNext connection', e);
       return false;
     }
   }
 
   void _initializeDefaultERPNextConnection() {
-    print('🔄 Initializing default ERPNext connection...');
+    AppLogger.info('🔄 Initializing default ERPNext connection...');
     
     // Clear existing connections first
     _erpNextConnections.clear();
@@ -526,9 +527,9 @@ class AppProvider extends ChangeNotifier {
     _erpNextConnections.add(defaultConnection);
     _activeERPNextConnection = defaultConnection;
     
-    print('✅ ERPNext connection added: ${defaultConnection.name}');
-    print('📊 Total connections: ${_erpNextConnections.length}');
-    print('🔗 Active connection: ${_activeERPNextConnection?.name}');
+    AppLogger.success('✅ ERPNext connection added: ${defaultConnection.name}');
+    AppLogger.info('📊 Total connections: ${_erpNextConnections.length}');
+    AppLogger.info('🔗 Active connection: ${_activeERPNextConnection?.name}');
     
     // Notify listeners immediately
     notifyListeners();
@@ -582,15 +583,15 @@ class AppProvider extends ChangeNotifier {
     // This ensures changes made by admin reflect immediately for the logged-in user
     if (currentUser != null && currentUser!.id == updatedUser.id) {
       _authService.updateCurrentUser(updatedUser);
-      print('📝 Updated current user data for ${updatedUser.email}');
+      AppLogger.info('📝 Updated current user data for ${updatedUser.email}');
     }
     
     // Try to update on backend first (for permanent persistence)
     final backendSuccess = await _erpNextService.updateUserOnBackend(updatedUser);
     if (backendSuccess) {
-      print('✅ User changes saved to backend');
+      AppLogger.success('✅ User changes saved to backend');
     } else {
-      print('⚠️ Backend update failed, using local persistence');
+      AppLogger.warning('⚠️ Backend update failed, using local persistence');
     }
     
     // Always store updated user data in shared preferences for local persistence
@@ -641,7 +642,7 @@ class AppProvider extends ChangeNotifier {
         code: subj['code'] ?? subj['subject_code'] ?? '',
         description: subj['description'] ?? '',
         classId: subj['class_id']?.toString() ?? '',
-        teacherCount: subj['teacher_count'] ?? 0,
+        instructorCount: subj['instructor_count'] ?? subj['teacher_count'] ?? 0,
       ));
     }
   }
@@ -661,62 +662,64 @@ class AppProvider extends ChangeNotifier {
   Future<void> _fetchLatestUserData() async {
     if (currentUser == null) return;
     
-    print('🔄 FETCHING LATEST USER DATA for ${currentUser!.email}');
+    AppLogger.info('🔄 FETCHING LATEST USER DATA for ${currentUser!.email}');
     
     try {
-      // ALWAYS fetch from backend first for fresh data
-      print('📡 Fetching fresh data from backend API...');
+      // FIRST check for locally persisted updates (from admin changes)
+      AppLogger.info('📂 Checking for locally persisted updates from admin...');
+      final persistedUser = await _getPersistedUserData(currentUser!.email);
+      
+      if (persistedUser != null) {
+        _authService.updateCurrentUser(persistedUser);
+        AppLogger.success('✅ Using persisted data from admin updates for ${persistedUser.email}');
+        AppLogger.info('  Role: ${persistedUser.role}');
+        AppLogger.info('  Classes: ${persistedUser.assignedClasses.join(", ")}');
+        AppLogger.info('  Subjects: ${persistedUser.getAllSubjects().join(", ")}');
+        if (persistedUser.assignedClassSubjects != null) {
+          AppLogger.info('  Class-Subject assignments:');
+          for (var cs in persistedUser.assignedClassSubjects!) {
+            AppLogger.info('    ${cs.className}: ${cs.subjects.join(", ")}');
+          }
+        }
+        notifyListeners(); // Notify UI to refresh
+        return; // Use persisted data and skip backend fetch
+      }
+      
+      // Only fetch from backend if no persisted data exists
+      AppLogger.info('📡 No persisted updates found, fetching from backend API...');
       final allUsersResponse = await _erpNextService.fetchAllUsers();
       
       // Find the current user in the fetched data
       final updatedUser = allUsersResponse.firstWhere(
         (user) => user.email.toLowerCase() == currentUser!.email.toLowerCase(),
         orElse: () {
-          print('⚠️ User not found in backend, checking local persistence...');
+          AppLogger.warning('⚠️ User not found in backend, using current data');
           return currentUser!;
         },
       );
       
-      // Always update with backend data if found
+      // Update with backend data
       if (updatedUser.email.toLowerCase() == currentUser!.email.toLowerCase()) {
         _authService.updateCurrentUser(updatedUser);
-        print('✅ Updated user with fresh backend data for ${updatedUser.email}');
-        print('  Role: ${updatedUser.role}');
-        print('  Classes: ${updatedUser.assignedClasses.join(", ")}');
-        print('  Subjects: ${updatedUser.getAllSubjects().join(", ")}');
-        if (updatedUser.assignedClassSubjects != null) {
-          print('  Class-Subject assignments:');
-          for (var cs in updatedUser.assignedClassSubjects!) {
-            print('    ${cs.className}: ${cs.subjects.join(", ")}');
-          }
-        }
-        notifyListeners(); // Notify UI to refresh
-        return;
-      }
-      
-      // Only fall back to persisted data if backend fetch failed
-      print('📂 Checking for locally persisted updates...');
-      final persistedUser = await _getPersistedUserData(currentUser!.email);
-      if (persistedUser != null) {
-        _authService.updateCurrentUser(persistedUser);
-        print('✅ Using persisted data for ${persistedUser.email}');
-        print('  Classes: ${persistedUser.assignedClasses.join(", ")}');
-        print('  Subjects: ${persistedUser.getAllSubjects().join(", ")}');
+        AppLogger.success('✅ Updated user with backend data for ${updatedUser.email}');
+        AppLogger.info('  Role: ${updatedUser.role}');
+        AppLogger.info('  Classes: ${updatedUser.assignedClasses.join(", ")}');
+        AppLogger.info('  Subjects: ${updatedUser.getAllSubjects().join(", ")}');
         notifyListeners(); // Notify UI to refresh
       }
     } catch (e) {
-      print('❌ Failed to fetch latest user data: $e');
+      AppLogger.error('❌ Failed to fetch latest user data', e);
       
       // On error, try persisted data as fallback
       try {
         final persistedUser = await _getPersistedUserData(currentUser!.email);
         if (persistedUser != null) {
           _authService.updateCurrentUser(persistedUser);
-          print('✅ Using persisted data as fallback for ${persistedUser.email}');
+          AppLogger.success('✅ Using persisted data as fallback for ${persistedUser.email}');
           notifyListeners();
         }
       } catch (persistError) {
-        print('❌ Failed to load persisted data: $persistError');
+        AppLogger.error('❌ Failed to load persisted data', persistError);
       }
     }
   }
@@ -739,17 +742,17 @@ class AppProvider extends ChangeNotifier {
       };
       
       // DEBUG: Log what we're persisting
-      print('📝 PERSISTING USER UPDATE for ${user.email}');
-      print('  Role: ${user.role}');
-      print('  Assigned Class: ${user.assignedClass}');
+      AppLogger.debug('📝 PERSISTING USER UPDATE for ${user.email}');
+      AppLogger.debug('  Role: ${user.role}');
+      AppLogger.debug('  Assigned Class: ${user.assignedClass}');
       if (user.assignedClassSubjects != null) {
-        print('  Assigned Class-Subjects:');
+        AppLogger.debug('  Assigned Class-Subjects:');
         for (var cs in user.assignedClassSubjects!) {
-          print('    ${cs.className}: ${cs.subjects.join(", ")}');
+          AppLogger.debug('    ${cs.className}: ${cs.subjects.join(", ")}');
         }
       }
       if (user.assignedSubjects != null) {
-        print('  Assigned Subjects: ${user.assignedSubjects!.join(", ")}');
+        AppLogger.debug('  Assigned Subjects: ${user.assignedSubjects!.join(", ")}');
       }
       
       // Store with email as key for easy retrieval
@@ -759,15 +762,14 @@ class AppProvider extends ChangeNotifier {
       // DEBUG: Verify it was saved
       final savedData = prefs.getString(key);
       if (savedData != null) {
-        print('✅ VERIFICATION: Data successfully saved to SharedPreferences');
-        print('  Key: $key');
-        print('  Saved data length: ${savedData.length} characters');
+        AppLogger.success('✅ VERIFICATION: Data successfully saved to SharedPreferences');
+        AppLogger.debug('  Key: $key');
+        AppLogger.debug('  Saved data length: ${savedData.length} characters');
       } else {
-        print('❌ ERROR: Data was NOT saved to SharedPreferences!');
+        AppLogger.error('❌ ERROR: Data was NOT saved to SharedPreferences!');
       }
     } catch (e) {
-      print('❌ Failed to persist user update: $e');
-      print('  Stack trace: ${StackTrace.current}');
+      AppLogger.error('❌ Failed to persist user update', e, StackTrace.current);
     }
   }
   
@@ -778,25 +780,25 @@ class AppProvider extends ChangeNotifier {
       final key = 'user_update_$email';
       final userDataString = prefs.getString(key);
       
-      print('🔍 LOADING PERSISTED DATA for $email');
-      print('  Key: $key');
-      print('  Data found: ${userDataString != null ? "YES (${userDataString.length} chars)" : "NO"}');
+      AppLogger.debug('🔍 LOADING PERSISTED DATA for $email');
+      AppLogger.debug('  Key: $key');
+      AppLogger.debug('  Data found: ${userDataString != null ? "YES (${userDataString.length} chars)" : "NO"}');
       
       if (userDataString != null) {
         final userData = jsonDecode(userDataString);
         
-        print('📋 PERSISTED DATA CONTENTS:');
-        print('  Name: ${userData['name']}');
-        print('  Role: ${userData['role']}');
-        print('  Assigned Class: ${userData['assigned_class']}');
+        AppLogger.debug('📋 PERSISTED DATA CONTENTS:');
+        AppLogger.debug('  Name: ${userData['name']}');
+        AppLogger.debug('  Role: ${userData['role']}');
+        AppLogger.debug('  Assigned Class: ${userData['assigned_class']}');
         if (userData['assigned_class_subjects'] != null) {
-          print('  Assigned Class-Subjects:');
+          AppLogger.debug('  Assigned Class-Subjects:');
           for (var cs in userData['assigned_class_subjects']) {
-            print('    ${cs['className']}: ${cs['subjects'].join(", ")}');
+            AppLogger.debug('    ${cs['className']}: ${cs['subjects'].join(", ")}');
           }
         }
         if (userData['assigned_subjects'] != null) {
-          print('  Assigned Subjects: ${userData['assigned_subjects'].join(", ")}');
+          AppLogger.debug('  Assigned Subjects: ${userData['assigned_subjects'].join(", ")}');
         }
         
         final user = User(
@@ -818,14 +820,13 @@ class AppProvider extends ChangeNotifier {
               : null,
         );
         
-        print('✅ Successfully loaded persisted user data');
+        AppLogger.success('✅ Successfully loaded persisted user data');
         return user;
       } else {
-        print('ℹ️ No persisted data found for $email');
+        AppLogger.info('ℹ️ No persisted data found for $email');
       }
     } catch (e) {
-      print('❌ Failed to get persisted user data: $e');
-      print('  Stack trace: ${StackTrace.current}');
+      AppLogger.error('❌ Failed to get persisted user data', e, StackTrace.current);
     }
     return null;
   }
