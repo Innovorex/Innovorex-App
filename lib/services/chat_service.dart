@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../config/constants.dart';
 import '../models/chat.dart';
+import '../utils/logger.dart';
 
 class ChatService {
   static final Dio _dio = Dio();
@@ -49,7 +50,7 @@ class ChatService {
         return session;
       }
     } catch (e) {
-      print('Error creating chat session via backend: $e');
+      AppLogger.error('Error creating chat session via backend', e);
     }
     
     // Fallback to local session
@@ -105,7 +106,7 @@ class ChatService {
         return aiMessage;
       }
     } catch (e) {
-      print('Error sending message to backend: $e');
+      AppLogger.error('Error sending message to backend', e);
     }
     
     // Fallback to mock response
@@ -158,7 +159,7 @@ class ChatService {
         return _sessions;
       }
     } catch (e) {
-      print('Error fetching sessions from backend: $e');
+      AppLogger.error('Error fetching sessions from backend', e);
     }
     
     // Return existing sessions or empty list

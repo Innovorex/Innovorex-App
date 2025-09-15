@@ -7,6 +7,7 @@ import '../models/user.dart';
 import '../models/document.dart';
 import '../models/chat_message.dart';
 import 'erpnext_service.dart';
+import '../utils/logger.dart';
 
 /// Service to handle real-time synchronization between Flutter app, Web, and ERPNext
 class SyncService {
@@ -40,7 +41,7 @@ class SyncService {
   // Sync health monitoring
   DateTime? _lastSuccessfulSync;
   Timer? _healthCheckTimer;
-  bool _syncEnabled = true;
+  final bool _syncEnabled = true;
   
   void init() {
     _dio.options.baseUrl = AppConstants.backendBaseUrl;
@@ -49,7 +50,22 @@ class SyncService {
       'Accept': 'application/json',
     };
     
-    print('🔄 Initializing SyncService...');
+    // Add interceptor to handle sync errors silently
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onError: (DioException error, ErrorInterceptorHandler handler) {
+          // Silently handle 404 errors for sync endpoints
+          if (error.response?.statusCode == 404 && 
+              error.requestOptions.path.contains('/sync/')) {
+            // Expected - sync endpoints not implemented yet
+            AppLogger.silent('Sync endpoint ${error.requestOptions.path} not implemented (404)');
+          }
+          handler.next(error);
+        },
+      ),
+    );
+    
+    AppLogger.info('🔄 Initializing SyncService...');
     
     // Try to connect to WebSocket for real-time updates (will fail gracefully if not available)
     _connectWebSocket();
@@ -63,7 +79,7 @@ class SyncService {
     // Start sync health monitoring
     _startSyncHealthMonitoring();
     
-    print('✅ SyncService initialized with health monitoring (WebSocket may be pending server implementation)');
+    AppLogger.success('✅ SyncService initialized with health monitoring (WebSocket may be pending server implementation)');
   }
   
   /// Connect to WebSocket for real-time synchronization
@@ -72,7 +88,7 @@ class SyncService {
       // Check if WebSocket endpoint is available first
       _checkWebSocketEndpoint().then((available) {
         if (!available) {
-          print('⚠️ WebSocket endpoint not available on server yet');
+          AppLogger.warning('⚠️ WebSocket endpoint not available on server yet');
           _isConnected = false;
           _syncStatusController.add(SyncStatus.disconnected);
           // Don't try to reconnect if endpoint doesn't exist
@@ -81,12 +97,12 @@ class SyncService {
         
         _performWebSocketConnection();
       }).catchError((error) {
-        print('⚠️ WebSocket endpoint check failed: $error');
+        AppLogger.warning('⚠️ WebSocket endpoint check failed: $error');
         _isConnected = false;
         _syncStatusController.add(SyncStatus.disconnected);
       });
     } catch (e) {
-      print('Failed to initialize WebSocket: $e');
+      AppLogger.error('Failed to initialize WebSocket', e);
       _isConnected = false;
       _syncStatusController.add(SyncStatus.disconnected);
     }
@@ -94,11 +110,7 @@ class SyncService {
   
   Future<bool> _checkWebSocketEndpoint() async {
     try {
-      // Try to access the WebSocket endpoint URL to see if it exists
-      final wsUrl = AppConstants.backendBaseUrl.replaceFirst('https://', 'wss://').replaceFirst('http://', 'ws://');
-      final testUri = Uri.parse('$wsUrl/ws/sync');
-      
-      // For now, return false since we know the endpoint doesn't exist yet
+      // For now, return false since we know the WebSocket endpoint doesn't exist yet
       // This prevents the connection errors from spamming the console
       return false;
     } catch (e) {
@@ -121,7 +133,7 @@ class SyncService {
           _scheduleReconnect();
         },
         onError: (error) {
-          print('WebSocket error: $error');
+          AppLogger.error('WebSocket error', error);
           _isConnected = false;
           _syncStatusController.add(SyncStatus.error);
           _scheduleReconnect();
@@ -135,7 +147,7 @@ class SyncService {
       _authenticate();
       
     } catch (e) {
-      print('Failed to connect WebSocket: $e');
+      AppLogger.error('Failed to connect WebSocket', e);
       _scheduleReconnect();
     }
   }
@@ -146,7 +158,7 @@ class SyncService {
     // For now, we know they're not, so don't spam reconnection attempts
     _reconnectTimer = Timer(const Duration(minutes: 5), () {
       if (!_isConnected) {
-        print('🔄 Checking WebSocket availability...');
+        AppLogger.info('🔄 Checking WebSocket availability...');
         _connectWebSocket();
       }
     });
@@ -159,7 +171,7 @@ class SyncService {
         try {
           _channel!.sink.add(json.encode({'type': 'ping'}));
         } catch (e) {
-          print('⚠️ Heartbeat failed: $e');
+          AppLogger.warning('⚠️ Heartbeat failed: $e');
           _isConnected = false;
           _syncStatusController.add(SyncStatus.disconnected);
         }
@@ -199,10 +211,10 @@ class SyncService {
           // Heartbeat response
           break;
         default:
-          print('Unknown WebSocket message type: $type');
+          AppLogger.warning('Unknown WebSocket message type: $type');
       }
     } catch (e) {
-      print('Error handling WebSocket message: $e');
+      AppLogger.error('Error handling WebSocket message', e);
     }
   }
   
@@ -249,7 +261,7 @@ class SyncService {
         await _erpNextService.updateInstructor(user);
       }
     } catch (e) {
-      print('Failed to sync user to ERPNext: $e');
+      AppLogger.error('Failed to sync user to ERPNext', e);
       _addToOfflineQueue(SyncOperation(
         type: 'user_update',
         data: user.toJson(),
@@ -263,7 +275,7 @@ class SyncService {
     try {
       await _erpNextService.updateDocument(document);
     } catch (e) {
-      print('Failed to sync document to ERPNext: $e');
+      AppLogger.error('Failed to sync document to ERPNext', e);
       _addToOfflineQueue(SyncOperation(
         type: 'document_update',
         data: document.toJson(),
@@ -274,6 +286,18 @@ class SyncService {
   
   /// Send updates from Flutter app to backend and web
   Future<void> sendUpdate(String type, Map<String, dynamic> data) async {
+    // TEMPORARY: Disable sync endpoints completely until backend implements them
+    // This prevents 404 errors from appearing in console
+    AppLogger.silent('Sync disabled - queuing operation: $type');
+    _addToOfflineQueue(SyncOperation(
+      type: type,
+      data: data,
+      timestamp: DateTime.now(),
+    ));
+    return;
+    
+    // The code below will be enabled once backend sync endpoints are ready
+    /*
     final payload = {
       'type': type,
       'platform': 'flutter',
@@ -287,9 +311,9 @@ class SyncService {
       try {
         _channel!.sink.add(json.encode(payload));
         sentViaWebSocket = true;
-        print('📡 Sync update sent via WebSocket: $type');
+        AppLogger.info('📡 Sync update sent via WebSocket: $type');
       } catch (e) {
-        print('⚠️ WebSocket send failed: $e');
+        AppLogger.warning('⚠️ WebSocket send failed: $e');
         _isConnected = false;
         _syncStatusController.add(SyncStatus.disconnected);
       }
@@ -298,19 +322,56 @@ class SyncService {
     // Try HTTP API as fallback or primary method
     if (!sentViaWebSocket) {
       try {
-        await _dio.post('/api/sync/update', data: payload);
-        print('📡 Sync update sent via HTTP: $type');
+        final response = await _dio.post(
+          '/api/sync/update', 
+          data: payload,
+          options: Options(
+            validateStatus: (status) => true, // Accept any status code
+          ),
+        );
+        
+        if (response.statusCode == 200 || response.statusCode == 201) {
+          AppLogger.info('📡 Sync update sent via HTTP: $type');
+        } else if (response.statusCode == 404) {
+          // Endpoint not implemented yet, queue for later
+          AppLogger.silent('Sync endpoint not implemented (404), using local queue');
+          _addToOfflineQueue(SyncOperation(
+            type: type,
+            data: data,
+            timestamp: DateTime.now(),
+          ));
+        } else if (response.statusCode == 500) {
+          // Server error, queue for retry
+          AppLogger.debug('Server error during sync (500), queuing for retry');
+          _addToOfflineQueue(SyncOperation(
+            type: type,
+            data: data,
+            timestamp: DateTime.now(),
+          ));
+        }
       } catch (e) {
-        print('⚠️ HTTP sync endpoint not available: $e');
+        // Silently handle 404 errors since sync endpoints are not yet implemented
+        if (e is DioException && e.response?.statusCode == 404) {
+          // This is expected - sync endpoints not implemented yet on backend
+          // Just queue the operation silently
+        } else if (e is DioException && 
+                   (e.type == DioExceptionType.connectionTimeout ||
+                    e.type == DioExceptionType.receiveTimeout ||
+                    e.type == DioExceptionType.connectionError)) {
+          // Connection issues - queue silently
+        } else {
+          // Log only unexpected errors
+          AppLogger.silent('Sync endpoint not available, queuing update');
+        }
         // Add to offline queue for future processing
         _addToOfflineQueue(SyncOperation(
           type: type,
           data: data,
           timestamp: DateTime.now(),
         ));
-        print('💾 Update queued for later sync');
       }
     }
+    */
   }
   
   /// Perform full synchronization
@@ -318,30 +379,48 @@ class SyncService {
     _syncStatusController.add(SyncStatus.syncing);
     
     try {
-      // Sync users from ERPNext
-      final students = await _erpNextService.fetchStudents();
-      final instructors = await _erpNextService.fetchInstructors();
+      // Trigger full sync via backend ERPNext endpoints
+      final syncResponses = await Future.wait([
+        _dio.post('/api/sync/erpnext/students').catchError((e) => Response(requestOptions: RequestOptions(path: ''), statusCode: 500)),
+        _dio.post('/api/sync/erpnext/instructors').catchError((e) => Response(requestOptions: RequestOptions(path: ''), statusCode: 500)),
+        _dio.post('/api/sync/erpnext/courses').catchError((e) => Response(requestOptions: RequestOptions(path: ''), statusCode: 500)),
+        _dio.post('/api/sync/erpnext/programs').catchError((e) => Response(requestOptions: RequestOptions(path: ''), statusCode: 500)),
+      ]);
       
-      // Send to backend
-      await _dio.post('/api/sync/users', data: {
-        'students': students.map((s) => s.toJson()).toList(),
-        'instructors': instructors.map((i) => i.toJson()).toList(),
-      });
-      
-      // Sync documents
-      final response = await _dio.get('/api/sync/documents');
-      final documents = (response.data['documents'] as List)
-          .map((d) => Document.fromJson(d))
-          .toList();
-      
-      // Update local cache
-      for (final doc in documents) {
-        _documentUpdatesController.add(doc);
+      // Alternative: Use the all-in-one sync endpoint
+      if (syncResponses.any((r) => r.statusCode != 200)) {
+        await _dio.post('/api/sync/erpnext/all');
       }
       
+      // Fetch updated data after sync
+      final usersResponse = await _dio.get('/api/users');
+      final documentsResponse = await _dio.get('/api/documents');
+      
+      // Process users
+      if (usersResponse.statusCode == 200) {
+        final users = (usersResponse.data as List)
+            .map((u) => User.fromJson(u))
+            .toList();
+        for (final user in users) {
+          _userUpdatesController.add(user);
+        }
+      }
+      
+      // Process documents
+      if (documentsResponse.statusCode == 200) {
+        final documents = (documentsResponse.data as List)
+            .map((d) => Document.fromJson(d))
+            .toList();
+        for (final doc in documents) {
+          _documentUpdatesController.add(doc);
+        }
+      }
+      
+      _lastSuccessfulSync = DateTime.now();
       _syncStatusController.add(SyncStatus.completed);
+      AppLogger.success('✅ Full sync completed successfully');
     } catch (e) {
-      print('Full sync failed: $e');
+      AppLogger.error('Full sync failed', e);
       _syncStatusController.add(SyncStatus.error);
     }
   }
@@ -351,8 +430,12 @@ class SyncService {
     _syncStatusController.add(SyncStatus.syncing);
     
     try {
-      final response = await _dio.get('/api/sync/changes', queryParameters: {
-        'since': lastSync ?? DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
+      // Trigger incremental sync
+      await _dio.post('/api/sync/erpnext/trigger');
+      
+      // Fetch changes since last sync
+      final response = await _dio.get('/api/sync-logs', queryParameters: {
+        'since': lastSync ?? DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
         'platform': 'flutter',
       });
       
@@ -378,7 +461,7 @@ class SyncService {
       
       _syncStatusController.add(SyncStatus.completed);
     } catch (e) {
-      print('Incremental sync failed: $e');
+      AppLogger.error('Incremental sync failed', e);
       _syncStatusController.add(SyncStatus.error);
     }
   }
@@ -399,7 +482,7 @@ class SyncService {
       try {
         await sendUpdate(op.type, op.data);
       } catch (e) {
-        print('Failed to process offline operation: $e');
+        AppLogger.error('Failed to process offline operation', e);
         _offlineQueue.add(op); // Re-add to queue
       }
     }
@@ -440,14 +523,40 @@ class SyncService {
     if (!_syncEnabled) return;
     
     try {
-      // Test backend connectivity
-      final response = await _dio.get('/api/users?limit=1').timeout(
+      // Test backend connectivity with health endpoint
+      final healthResponse = await _dio.get('/health').timeout(
         const Duration(seconds: 10),
       );
       
-      if (response.statusCode == 200) {
+      // Also check sync status
+      final syncStatusResponse = await _dio.get('/api/sync/erpnext/status').timeout(
+        const Duration(seconds: 10),
+      );
+      
+      // Get statistics for monitoring
+      final statsResponse = await _dio.get('/api/statistics').timeout(
+        const Duration(seconds: 10),
+      );
+      
+      if (healthResponse.statusCode == 200) {
         _lastSuccessfulSync = DateTime.now();
-        print('🟢 Sync health check: Backend API responding normally');
+        
+        // Log statistics if available
+        if (statsResponse.statusCode == 200) {
+          final stats = statsResponse.data;
+          AppLogger.success('🟢 Sync health check: Backend API healthy | Users: ${stats['total_users']} | Subjects: ${stats['total_subjects']} | Classes: ${stats['total_classes']}');
+        } else {
+          AppLogger.success('🟢 Sync health check: Backend API responding normally');
+        }
+        
+        // Check if continuous sync is running
+        if (syncStatusResponse.statusCode == 200) {
+          final syncStatus = syncStatusResponse.data;
+          if (syncStatus['sync_running'] != true) {
+            // Start continuous sync if not running
+            await _dio.post('/api/sync/erpnext/start').catchError((e) => Response(requestOptions: RequestOptions(path: ''), statusCode: 500));
+          }
+        }
         
         // If sync was down, try to restore it
         if (_syncStatusController.hasListener) {
@@ -457,7 +566,7 @@ class SyncService {
         // Process any queued operations
         await _processOfflineQueue();
       } else {
-        _handleSyncFailure('Backend API returned status ${response.statusCode}');
+        _handleSyncFailure('Backend API returned status ${healthResponse.statusCode}');
       }
     } catch (e) {
       _handleSyncFailure('Backend connectivity failed: $e');
@@ -466,7 +575,7 @@ class SyncService {
   
   /// Handle sync failure and implement recovery
   void _handleSyncFailure(String reason) {
-    print('🔴 Sync health check failed: $reason');
+    AppLogger.error('🔴 Sync health check failed: $reason');
     
     // Add to sync status
     if (_syncStatusController.hasListener) {
@@ -478,7 +587,7 @@ class SyncService {
       final timeSinceLastSync = DateTime.now().difference(_lastSuccessfulSync!);
       
       if (timeSinceLastSync.inMinutes > 15) {
-        print('⚠️ Sync has been down for ${timeSinceLastSync.inMinutes} minutes - attempting recovery');
+        AppLogger.warning('⚠️ Sync has been down for ${timeSinceLastSync.inMinutes} minutes - attempting recovery');
         _attemptSyncRecovery();
       }
     }
@@ -493,12 +602,12 @@ class SyncService {
       // Test with a simple API call
       final testResponse = await _dio.get('/api/subjects?limit=1');
       if (testResponse.statusCode == 200) {
-        print('✅ Sync recovery successful');
+        AppLogger.success('✅ Sync recovery successful');
         _lastSuccessfulSync = DateTime.now();
         _syncStatusController.add(SyncStatus.connected);
       }
     } catch (e) {
-      print('❌ Sync recovery failed: $e');
+      AppLogger.error('❌ Sync recovery failed', e);
       
       // Schedule another recovery attempt in 5 minutes
       Timer(const Duration(minutes: 5), () => _attemptSyncRecovery());

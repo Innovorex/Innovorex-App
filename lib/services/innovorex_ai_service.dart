@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../config/constants.dart';
 import '../models/chat_message.dart';
 import '../models/document.dart';
+import '../utils/logger.dart';
 
 class InnovorexAIService {
   final Dio _dio = Dio();
@@ -21,24 +22,24 @@ class InnovorexAIService {
       InterceptorsWrapper(
         onError: (DioException error, ErrorInterceptorHandler handler) {
           if (error.response?.statusCode == 401) {
-            print('Innovorex API: Unauthorized access');
+            AppLogger.warning('Innovorex API: Unauthorized access');
           } else if (error.response?.statusCode == 429) {
-            print('Innovorex API: Rate limit exceeded');
+            AppLogger.warning('Innovorex API: Rate limit exceeded');
           } else if (error.response?.statusCode == 500) {
-            print('Innovorex API: Server error');
+            AppLogger.warning('Innovorex API: Server error');
           } else if (error.type == DioExceptionType.connectionTimeout) {
-            print('Innovorex API: Connection timeout');
+            AppLogger.warning('Innovorex API: Connection timeout');
           } else if (error.type == DioExceptionType.receiveTimeout) {
-            print('Innovorex API: Response timeout');
+            AppLogger.warning('Innovorex API: Response timeout');
           }
           handler.next(error);
         },
         onRequest: (options, handler) {
-          print('🚀 Innovorex API Request: ${options.method} ${options.uri}');
+          AppLogger.debug('🚀 Innovorex API Request: ${options.method} ${options.uri}');
           handler.next(options);
         },
         onResponse: (response, handler) {
-          print('✅ Innovorex API Response: ${response.statusCode}');
+          AppLogger.debug('✅ Innovorex API Response: ${response.statusCode}');
           handler.next(response);
         },
       ),
@@ -93,7 +94,7 @@ class InnovorexAIService {
         'stream': false,
       };
 
-      print('📤 Sending to Innovorex AI: ${AppConstants.frontendBaseUrl}${AppConstants.aiApiEndpoint}/chat');
+      AppLogger.info('📤 Sending to Innovorex AI: ${AppConstants.frontendBaseUrl}${AppConstants.aiApiEndpoint}/chat');
       
       final response = await _dio.post(
         '${AppConstants.aiApiEndpoint}/chat',
@@ -128,7 +129,7 @@ class InnovorexAIService {
       );
       
     } on DioException catch (e) {
-      print('❌ Innovorex LLM Error: ${e.message}');
+      AppLogger.error('❌ Innovorex LLM Error: ${e.message}');
       
       if (e.response?.statusCode == 404) {
         return 'AI service endpoint not found. Please check server configuration.';
@@ -143,7 +144,7 @@ class InnovorexAIService {
       }
       
     } catch (e) {
-      print('❌ Unexpected error: $e');
+      AppLogger.error('❌ Unexpected error', e);
       return 'An unexpected error occurred while communicating with the AI service.';
     }
   }
@@ -154,7 +155,7 @@ class InnovorexAIService {
       final response = await _dio.get('/health');
       return response.statusCode == 200;
     } catch (e) {
-      print('❌ Innovorex backend connection test failed: $e');
+      AppLogger.error('❌ Innovorex backend connection test failed', e);
       return false;
     }
   }

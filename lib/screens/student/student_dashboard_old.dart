@@ -359,7 +359,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
               Expanded(
                 child: _StatCard(
                   title: 'My Classes',
-                  value: '${user?.assignedClasses?.length ?? 0}',
+                  value: '${user?.assignedClasses.length ?? 0}',
                   color: const Color(0xFF10B981),
                 ),
               ),

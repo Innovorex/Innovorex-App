@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/app_provider.dart';
 import '../../models/chat_message.dart';
+import '../../models/document.dart';
+import '../../models/user.dart';
+import '../../utils/logger.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -18,6 +20,12 @@ class _ChatScreenState extends State<ChatScreen>
   final _scrollController = ScrollController();
   late AnimationController _animationController;
   bool _isTyping = false;
+  
+  // Chat mode selection
+  String _chatMode = 'General Chat';
+  String? _selectedSubject;
+  String? _selectedClass;
+  String? _selectedDocumentId;
 
   @override
   void initState() {
@@ -274,60 +282,422 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _buildContextInfo() {
     final appProvider = Provider.of<AppProvider>(context);
-    final selectedDocument = appProvider.selectedDocument;
-    
-    if (selectedDocument == null) return const SizedBox.shrink();
-    
     final theme = Theme.of(context);
+    final user = appProvider.currentUser;
+    final documents = appProvider.documents;
+    final allClasses = appProvider.classes;
+    final allSubjects = appProvider.subjects;
+    final isStudent = user?.role == 'student';
+    final isInstructor = user?.role == 'instructor';
+    
+    // Debug output
+    if (allClasses.isEmpty || allSubjects.isEmpty) {
+      AppLogger.warning('⚠️ Chat Screen: Classes (${allClasses.length}) or Subjects (${allSubjects.length}) not loaded');
+      AppLogger.info('User role: ${user?.role}');
+    }
+    
+    // Get available subjects and classes based on user role
+    Set<String> availableSubjects = {};
+    Set<String> availableClasses = {};
+    
+    if (isStudent) {
+      // Student: fixed class, get assigned subjects
+      _selectedClass = user?.assignedClass ?? 'Class 10';
+      
+      // Get subjects for student's class
+      if (user?.assignedSubjects != null && user!.assignedSubjects!.isNotEmpty) {
+        availableSubjects = user.assignedSubjects!.toSet();
+      } else {
+        // Fallback to all subjects for the class
+        availableSubjects = allSubjects.map((s) => s.name).toSet();
+      }
+    } else if (isInstructor) {
+      // Instructor: get assigned classes and subjects
+      if (user?.assignedClassSubjects != null && user!.assignedClassSubjects!.isNotEmpty) {
+        // Get all assigned classes
+        availableClasses = user.assignedClassSubjects!
+            .map((cs) => cs.className)
+            .where((c) => c.isNotEmpty)
+            .toSet();
+        
+        // Get subjects for selected class
+        if (_selectedClass != null) {
+          final classSubject = user.assignedClassSubjects!
+              .firstWhere((cs) => cs.className == _selectedClass,
+                  orElse: () => ClassSubject(className: '', subjects: []));
+          availableSubjects = classSubject.subjects.toSet();
+        }
+      } else {
+        // Fallback to all classes and subjects
+        availableClasses = allClasses.map((c) => c.name).toSet();
+        if (_selectedClass != null) {
+          availableSubjects = allSubjects.map((s) => s.name).toSet();
+        }
+      }
+    } else if (appProvider.isAdmin) {
+      // Admin: can see all classes and subjects
+      availableClasses = allClasses.map((c) => c.name).toSet();
+      if (_selectedClass != null) {
+        availableSubjects = allSubjects.map((s) => s.name).toSet();
+      }
+    }
+    
+    // Get available documents based on selection
+    List<Document> availableDocuments = [];
+    if (_selectedClass != null && _selectedSubject != null) {
+      availableDocuments = documents.where((doc) => 
+        doc.className == _selectedClass && 
+        doc.subject == _selectedSubject
+      ).toList();
+    }
     
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
+        color: _chatMode == 'KB Chat' 
+            ? theme.colorScheme.primaryContainer 
+            : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: theme.colorScheme.outline.withOpacity(0.2),
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.library_books,
-            size: 20,
-            color: theme.colorScheme.onPrimaryContainer,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Chatting about: ${selectedDocument.title}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w500,
+          // Chat Mode Selector
+          Row(
+            children: [
+              Icon(
+                _chatMode == 'KB Chat' ? Icons.library_books : Icons.chat_bubble_outline,
+                size: 20,
+                color: _chatMode == 'KB Chat' 
+                    ? theme.colorScheme.onPrimaryContainer
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: DropdownButtonFormField<String>(
+                    value: _chatMode,
+                    decoration: InputDecoration(
+                      labelText: 'Chat Mode',
+                      labelStyle: TextStyle(
+                        color: _chatMode == 'KB Chat' 
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.outline.withOpacity(0.5),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.primary,
+                          width: 2,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      filled: true,
+                      fillColor: theme.colorScheme.surface,
+                    ),
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 14,
+                    ),
+                    dropdownColor: theme.colorScheme.surface,
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'General Chat',
+                        child: Row(
+                          children: [
+                            Icon(Icons.chat_bubble_outline, size: 18),
+                            SizedBox(width: 8),
+                            Text('General Chat - Platform Help'),
+                          ],
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'KB Chat',
+                        child: Row(
+                          children: [
+                            Icon(Icons.library_books, size: 18),
+                            SizedBox(width: 8),
+                            Text('KB Chat - Document Learning'),
+                          ],
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() {
+                        _chatMode = value!;
+                        if (_chatMode == 'General Chat') {
+                          // Clear document selection when switching to general
+                          appProvider.selectDocument(null);
+                          _selectedDocumentId = null;
+                        }
+                      });
+                    },
                   ),
                 ),
-                Text(
-                  '${selectedDocument.subject} • ${selectedDocument.className}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onPrimaryContainer.withOpacity(0.7),
+              ),
+            ],
+          ),
+          
+          // Document Selection (only for KB Chat mode)
+          if (_chatMode == 'KB Chat') ...[
+            const SizedBox(height: 12),
+            
+            // Show warning if no classes/subjects available
+            if (availableClasses.isEmpty && !isStudent) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orange),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning, color: Colors.orange, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'No classes available. Please check your connection or contact admin.',
+                        style: TextStyle(color: Colors.orange[800], fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            
+            // Class Selection/Display
+            if (!isStudent && availableClasses.isNotEmpty) ...[
+              // Instructor/Admin: Select Class
+              DropdownButtonFormField<String?>(
+                value: _selectedClass,
+                decoration: InputDecoration(
+                  labelText: 'Step 1: Select Class',
+                  labelStyle: const TextStyle(fontSize: 12),
+                  prefixIcon: const Icon(Icons.class_, size: 18),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  filled: true,
+                  fillColor: theme.colorScheme.surface,
+                  isDense: true,
+                ),
+                style: const TextStyle(fontSize: 13),
+                dropdownColor: theme.colorScheme.surface,
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Choose Class', style: TextStyle(fontSize: 13)),
+                  ),
+                  ...availableClasses.map((className) => 
+                    DropdownMenuItem<String?>(
+                      value: className,
+                      child: Text(className, style: const TextStyle(fontSize: 13)),
+                    ),
+                  ),
+                ],
+                onChanged: (value) {
+                  setState(() {
+                    _selectedClass = value;
+                    _selectedSubject = null;
+                    _selectedDocumentId = null;
+                    appProvider.selectDocument(null);
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
+            ] else ...[
+              // Student: Fixed Class Display
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: theme.colorScheme.outline.withOpacity(0.3),
                   ),
                 ),
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.school, size: 16, color: theme.colorScheme.onSecondaryContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Class: ${_selectedClass ?? "Not assigned"}',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w500,
+                          fontSize: 13,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            
+            // Subject Selection
+            if (_selectedClass != null || isStudent) ...[
+              DropdownButtonFormField<String?>(
+                value: _selectedSubject,
+                decoration: InputDecoration(
+                  labelText: isStudent ? 'Select Subject' : 'Step 2: Select Subject',
+                  labelStyle: const TextStyle(fontSize: 12),
+                  prefixIcon: const Icon(Icons.book, size: 18),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  filled: true,
+                  fillColor: theme.colorScheme.surface,
+                  isDense: true,
+                ),
+                style: const TextStyle(fontSize: 13),
+                dropdownColor: theme.colorScheme.surface,
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Choose Subject', style: TextStyle(fontSize: 13)),
+                  ),
+                  ...availableSubjects.map((subject) => 
+                    DropdownMenuItem<String?>(
+                      value: subject,
+                      child: Text(
+                        subject.length > 30 ? '${subject.substring(0, 27)}...' : subject,
+                        style: const TextStyle(fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: (value) {
+                  setState(() {
+                    _selectedSubject = value;
+                    _selectedDocumentId = null;
+                    appProvider.selectDocument(null);
+                  });
+                },
+              ),
+            ],
+            
+            // Document Selection
+            if (_selectedSubject != null && availableDocuments.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String?>(
+                value: _selectedDocumentId,
+                decoration: InputDecoration(
+                  labelText: 'Step 3: Select Document',
+                  labelStyle: const TextStyle(fontSize: 12),
+                  prefixIcon: const Icon(Icons.description, size: 18),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  filled: true,
+                  fillColor: theme.colorScheme.surface,
+                  isDense: true,
+                ),
+                style: const TextStyle(fontSize: 13),
+                dropdownColor: theme.colorScheme.surface,
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Choose Document', style: TextStyle(fontSize: 13)),
+                  ),
+                  ...availableDocuments.map((doc) => 
+                    DropdownMenuItem<String?>(
+                      value: doc.id,
+                      child: Text(
+                        doc.title.length > 40 ? '${doc.title.substring(0, 37)}...' : doc.title,
+                        style: const TextStyle(fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: (value) {
+                  setState(() {
+                    _selectedDocumentId = value;
+                    if (value != null) {
+                      final selectedDoc = availableDocuments.firstWhere((doc) => doc.id == value);
+                      appProvider.selectDocument(selectedDoc);
+                    } else {
+                      appProvider.selectDocument(null);
+                    }
+                  });
+                },
+              ),
+            ],
+            
+            // Show selected document info
+            if (_selectedDocumentId != null && appProvider.currentDocument != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle, size: 16, color: theme.colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '📚 Ready to learn from: ${appProvider.currentDocument!.title}',
+                        style: TextStyle(
+                          color: theme.colorScheme.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+          
+          // Mode Description
+          const SizedBox(height: 8),
+          Text(
+            _chatMode == 'KB Chat' 
+                ? (_selectedDocumentId != null 
+                    ? 'Ask questions about the selected document'
+                    : 'Select a document to start learning')
+                : 'Ask about platform features and navigation',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: (_chatMode == 'KB Chat' 
+                  ? theme.colorScheme.onPrimaryContainer 
+                  : theme.colorScheme.onSurfaceVariant).withOpacity(0.7),
             ),
-          ),
-          IconButton(
-            onPressed: () {
-              appProvider.selectDocument(null);
-            },
-            icon: Icon(
-              Icons.close,
-              size: 20,
-              color: theme.colorScheme.onPrimaryContainer,
-            ),
-            tooltip: 'Clear context',
           ),
         ],
       ),
@@ -436,14 +806,18 @@ class _ChatScreenState extends State<ChatScreen>
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Start a conversation with AI',
+                          _chatMode == 'KB Chat' && appProvider.hasDocumentContext 
+                              ? 'Ask me about the document!'
+                              : 'General AI Assistant',
                           style: theme.textTheme.headlineSmall?.copyWith(
                             color: theme.colorScheme.onSurface.withOpacity(0.6),
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Ask questions about your studies, get explanations,\nor seek help with your coursework.',
+                          _chatMode == 'KB Chat' && appProvider.hasDocumentContext
+                              ? 'I can help you understand the content, explain concepts,\nand answer questions about this material.'
+                              : 'I can help with platform navigation and general questions.\nSwitch to KB Chat mode to learn about course content.',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurface.withOpacity(0.5),
                           ),
@@ -453,11 +827,16 @@ class _ChatScreenState extends State<ChatScreen>
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
-                          children: [
+                          children: _chatMode == 'KB Chat' && appProvider.hasDocumentContext ? [
                             _buildSuggestedPrompt('Explain this concept'),
-                            _buildSuggestedPrompt('Summarize this document'),
-                            _buildSuggestedPrompt('Help with homework'),
-                            _buildSuggestedPrompt('Create quiz questions'),
+                            _buildSuggestedPrompt('Summarize the document'),
+                            _buildSuggestedPrompt('Test my understanding'),
+                            _buildSuggestedPrompt('Key points summary'),
+                          ] : [
+                            _buildSuggestedPrompt('How to navigate?'),
+                            _buildSuggestedPrompt('Upload documents'),
+                            _buildSuggestedPrompt('View my progress'),
+                            _buildSuggestedPrompt('Platform features'),
                           ],
                         ),
                       ],
